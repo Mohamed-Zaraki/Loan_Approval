@@ -100,6 +100,11 @@ variables from the service settings.
 `sql/schema.sql` defines `loan_approval_db`, and `sql/seed.sql` loads 30 example applications
 with 2 managers and 30 decisions. The API reads and writes these same tables.
 
+For a database with a different name (Railway calls its database `railway`), use
+`scripts/import_database.py` instead of piping the SQL files: it applies the schema and seed
+to the database you choose instead of the hardcoded name, and it can create the manager login.
+See [docs/RAILWAY_DATABASE.md](docs/RAILWAY_DATABASE.md).
+
 The schema, data dictionary, distributions, data-quality notes and intended use are documented in
 [docs/DATASET_DESCRIPTION.md](docs/DATASET_DESCRIPTION.md), with a printable
 [docs/LoanFlow-Dataset-Description.pdf](docs/LoanFlow-Dataset-Description.pdf).

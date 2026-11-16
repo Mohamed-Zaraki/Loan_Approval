@@ -65,6 +65,11 @@ origins, `VITE_API_URL` must be the absolute API URL and the backend
    `backend/set_manager_password.py`.
 6. Verify `GET /api/health` returns `{"status":"ok", ...}` before testing login.
 
+For a fresh hosted database (Railway MySQL, or any server where the database is
+not called `loan_approval_db`), import the schema, the demo data and the manager
+login with `scripts/import_database.py`; the steps and the variable mapping are
+in [RAILWAY_DATABASE.md](RAILWAY_DATABASE.md).
+
 ## Container image (Railway and Docker)
 
 The repository root contains a two-stage `Dockerfile`:

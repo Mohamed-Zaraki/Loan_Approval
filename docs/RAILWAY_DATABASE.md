@@ -92,9 +92,12 @@ Verifying `railway`
   applicants             30 rows
   loan_applications      30 rows
   loan_decisions         30 rows
-  age check 18-120     present
+  date of birth check  present
   managers without a password 1
 ```
+
+On a database created before the date-of-birth change, the check row reads
+`age check 18-120` instead; the script accepts both schemas.
 
 One manager without a password is normal when you loaded the seed data without
 `--manager-email`: the seeded rows (`Sarah Connor`, `Alexandre Martin`) exist so

@@ -237,19 +237,59 @@ def verify(database: str) -> bool:
                 print(f"  {table:<20} MISSING")
                 ok = False
 
+        # The schema changed from `age` to `date_of_birth` in Task #56. Accept
+        # both so this script works on old and new databases.
         cursor.execute(
-            "SELECT COUNT(*) FROM information_schema.check_constraints "
-            "WHERE constraint_schema = %s AND constraint_name = 'chk_applicant_age'",
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = %s AND table_name = 'applicants' "
+            "AND column_name IN ('age', 'date_of_birth')",
             (database,),
         )
-        age_check = cursor.fetchone()[0]
-        print(f"  {'age check 18-120':<20} {'present' if age_check else 'MISSING'}")
-        ok = ok and bool(age_check)
+        applicant_columns = {row[0] for row in cursor.fetchall()}
 
-        cursor.execute("SELECT COUNT(*) FROM applicants WHERE age < 18 OR age > 120")
-        invalid_ages = cursor.fetchone()[0]
-        if invalid_ages:
-            print(f"  applicants outside 18-120: {invalid_ages}")
+        if "date_of_birth" in applicant_columns:
+            cursor.execute(
+                "SELECT COUNT(*) FROM information_schema.check_constraints "
+                "WHERE constraint_schema = %s AND constraint_name = 'chk_applicant_dob'",
+                (database,),
+            )
+            dob_check = cursor.fetchone()[0]
+            print(
+                f"  {'date of birth check':<20} "
+                f"{'present' if dob_check else 'MISSING'}"
+            )
+            ok = ok and bool(dob_check)
+
+            cursor.execute(
+                "SELECT COUNT(*) FROM applicants "
+                "WHERE date_of_birth > CURDATE() "
+                "OR TIMESTAMPDIFF(YEAR, date_of_birth, CURDATE()) NOT BETWEEN 18 AND 120"
+            )
+            invalid = cursor.fetchone()[0]
+            label = "applicants outside 18-120"
+        elif "age" in applicant_columns:
+            cursor.execute(
+                "SELECT COUNT(*) FROM information_schema.check_constraints "
+                "WHERE constraint_schema = %s AND constraint_name = 'chk_applicant_age'",
+                (database,),
+            )
+            age_check = cursor.fetchone()[0]
+            print(
+                f"  {'age check 18-120':<20} "
+                f"{'present' if age_check else 'MISSING'}"
+            )
+            ok = ok and bool(age_check)
+
+            cursor.execute("SELECT COUNT(*) FROM applicants WHERE age < 18 OR age > 120")
+            invalid = cursor.fetchone()[0]
+            label = "applicants outside 18-120"
+        else:
+            print(f"  {'applicant age column':<20} MISSING")
+            invalid = 0
+            label = ""
+
+        if invalid:
+            print(f"  {label}: {invalid}")
             ok = False
 
         cursor.execute("SELECT COUNT(*) FROM bank_managers WHERE password_hash IS NULL")

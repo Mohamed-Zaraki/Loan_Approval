@@ -1,3 +1,7 @@
+// ======================================================================
+// >>> TASK 1.2 — REVIEW DRAWER & DECISION — START
+// ======================================================================
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Field, TextArea } from './Fields';
 import { DocumentViewer } from './DocumentViewer';
@@ -421,3 +425,7 @@ export function ApplicationDrawer({
     </div>
   );
 }
+
+// ======================================================================
+// <<< TASK 1.2 — REVIEW DRAWER & DECISION — END
+// ======================================================================

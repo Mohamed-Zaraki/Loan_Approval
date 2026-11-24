@@ -286,6 +286,9 @@ export function ClientPage() {
     scrollToTop();
   }
 
+  // ======================================================================
+  // >>> TASK 2.1 — SUBMIT FLOW — START
+  // ======================================================================
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
@@ -358,6 +361,13 @@ export function ClientPage() {
     window.setTimeout(() => document.getElementById(`tab-${next}`)?.focus(), 0);
   }
 
+  // ======================================================================
+  // <<< TASK 2.1 — SUBMIT FLOW — END
+  // ======================================================================
+
+  // ======================================================================
+  // >>> TASK 4.1 — FORM LAYOUT & STEPPER — START
+  // ======================================================================
   return (
     <main className="page">
       <div className="container">
@@ -443,7 +453,14 @@ export function ClientPage() {
                 })}
               </div>
 
+              {/* ======================================================================
+                  <<< TASK 4.1 — FORM LAYOUT & STEPPER — END
+                  ====================================================================== */}
+
               <form onSubmit={handleSubmit} noValidate>
+                {/* ======================================================================
+                    >>> TASK 3.1 — APPLICANT STEP — START
+                    ====================================================================== */}
                 {step === 1 && (
                   <div className="step-body">
                     <h2>Applicant details</h2>
@@ -548,6 +565,13 @@ export function ClientPage() {
                   </div>
                 )}
 
+                {/* ======================================================================
+                    <<< TASK 3.1 — APPLICANT STEP — END
+                    ====================================================================== */}
+
+                {/* ======================================================================
+                    >>> TASK 3.2 — FINANCES & LOAN TERMS — START
+                    ====================================================================== */}
                 {step === 2 && (
                   <div className="step-body">
                     <h2>Financial position</h2>
@@ -879,6 +903,13 @@ function SummaryCard({ form, assessment }: { form: FormState; assessment: Assess
   );
 }
 
+// ======================================================================
+// <<< TASK 3.2 — FINANCES & LOAN TERMS — END
+// ======================================================================
+
+// ======================================================================
+// >>> TASK 2.2 — CONFIRMATION & TRACKING — START
+// ======================================================================
 function SuccessPanel({
   application,
   onNew,
@@ -1038,3 +1069,7 @@ function RequestTimeline({ application }: { application: LoanApplication }) {
     </div>
   );
 }
+
+// ======================================================================
+// <<< TASK 2.2 — CONFIRMATION & TRACKING — END
+// ======================================================================

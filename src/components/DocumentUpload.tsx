@@ -1,3 +1,7 @@
+// ======================================================================
+// >>> TASK 4.2 — FIELDS & UPLOAD — START
+// ======================================================================
+
 import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import type { IncomeDocument } from '../types';
@@ -149,3 +153,7 @@ export function DocumentUpload({
     </div>
   );
 }
+
+// ======================================================================
+// <<< TASK 4.2 — FIELDS & UPLOAD — END
+// ======================================================================

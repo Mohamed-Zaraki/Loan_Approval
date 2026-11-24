@@ -1,6 +1,12 @@
 // ======================================================================
 // >>> TASK 1.1 — MANAGER REVIEW QUEUE — START
 // ======================================================================
+// ========================================================================
+// START OF BRANCH
+// Task-1.1-Build-the-manager-review-queue-with-portfolio-stats-search-status-filters-and-sorting
+// Task 1.1 — Build the manager review queue with portfolio stats, search, status filters and sorting
+// User story 1 — View and Review Loan Applications
+// ========================================================================
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';

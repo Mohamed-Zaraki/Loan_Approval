@@ -161,6 +161,12 @@ function validateStep(step: number, form: FormState): FormErrors {
   return errors;
 }
 
+// ========================================================================
+// START OF BRANCH
+// Task-4.1-Build-the-responsive-three-step-form-layout-stepper-and-sticky-summary-panel
+// Task 4.1 — Build the responsive three-step form layout, stepper and sticky summary panel
+// User story 4 — Display Loan Application Form
+// ========================================================================
 export function ClientPage() {
   const [tab, setTab] = useState<'apply' | 'track'>('apply');
   const [step, setStep] = useState(1);

@@ -910,6 +910,12 @@ function SummaryCard({ form, assessment }: { form: FormState; assessment: Assess
 // ======================================================================
 // >>> TASK 2.2 — CONFIRMATION & TRACKING — START
 // ======================================================================
+// ========================================================================
+// START OF BRANCH
+// Task-2.2-Build-the-confirmation-screen-and-the-client-tracking-timeline
+// Task 2.2 — Build the confirmation screen and the client tracking timeline
+// User story 2 — Submit Loan Application
+// ========================================================================
 function SuccessPanel({
   application,
   onNew,

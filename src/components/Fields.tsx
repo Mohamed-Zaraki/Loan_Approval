@@ -97,6 +97,12 @@ export function MoneyInput({
   );
 }
 
+// ========================================================================
+// START OF BRANCH
+// Task-4.2-Implement-reusable-field-controls-and-the-drag-and-drop-proof-of-income-upload
+// Task 4.2 — Implement reusable field controls and the drag-and-drop proof-of-income upload
+// User story 4 — Display Loan Application Form
+// ========================================================================
 interface SelectInputProps extends SelectHTMLAttributes<HTMLSelectElement> {
   invalid?: boolean;
 }

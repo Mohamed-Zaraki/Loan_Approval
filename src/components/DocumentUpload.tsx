@@ -1,6 +1,12 @@
 // ======================================================================
 // >>> TASK 4.2 — FIELDS & UPLOAD — START
 // ======================================================================
+// ========================================================================
+// START OF BRANCH
+// Task-4.2-Implement-reusable-field-controls-and-the-drag-and-drop-proof-of-income-upload
+// Task 4.2 — Implement reusable field controls and the drag-and-drop proof-of-income upload
+// User story 4 — Display Loan Application Form
+// ========================================================================
 
 import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';

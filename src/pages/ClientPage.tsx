@@ -289,6 +289,12 @@ export function ClientPage() {
   // ======================================================================
   // >>> TASK 2.1 — SUBMIT FLOW — START
   // ======================================================================
+  // ========================================================================
+  // START OF BRANCH
+  // Task-2.1-Implement-the-submit-flow-step-validation-reference-generation-and-persistence
+  // Task 2.1 — Implement the submit flow: step validation, reference generation and persistence
+  // User story 2 — Submit Loan Application
+  // ========================================================================
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;

@@ -1,3 +1,7 @@
+// ======================================================================
+// >>> TASK 1.1 — MANAGER REVIEW QUEUE — START
+// ======================================================================
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../api';
@@ -414,3 +418,7 @@ function StatCard({
 function RatioPill({ ratio }: { ratio: number }) {
   return <span className={`ratio-pill ${ratioTone(ratio)}`}>{formatPercent(ratio)}</span>;
 }
+
+// ======================================================================
+// <<< TASK 1.1 — MANAGER REVIEW QUEUE — END
+// ======================================================================

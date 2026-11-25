@@ -1,3 +1,7 @@
+// ======================================================================
+// >>> TASK 4.2 — FIELDS & UPLOAD — START
+// ======================================================================
+
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
@@ -170,3 +174,7 @@ export function Switch({ id, checked, onChange, label, description }: SwitchProp
     </div>
   );
 }
+
+// ======================================================================
+// <<< TASK 4.2 — FIELDS & UPLOAD — END
+// ======================================================================

@@ -2,8 +2,8 @@
 // >>> TASK 8.1 — AI WORKSPACE: DATASETS, ANALYSIS & PREPROCESSING — START
 // ======================================================================
 
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { aiWorkbenchApi } from '../api/aiWorkbenchApi';
 import type {
   DatasetInfo,
@@ -12,15 +12,28 @@ import type {
   ScalingMethod,
 } from '../api/aiWorkbenchApi';
 import { formatPercent } from '../utils/format';
+import { DatasetInspector } from './DatasetInspector';
 import { Field, SelectInput, Switch } from './Fields';
-import { AlertTriangle, Check, ShieldCheck, TrendUp } from './Icons';
+import { AlertTriangle, Check, ShieldCheck, TrendUp, Upload } from './Icons';
 import { Toast, useToast } from './Toast';
+
+const SAMPLE_UPLOAD_CSV = [
+  'application_ref,monthly_income,debt_ratio,missed_payments,employment_type,approved',
+  'LF-2026-3001,3200,0.29,0,Permanent contract,true',
+  'LF-2026-3002,,0.46,2,Fixed-term contract,false',
+  'LF-2026-3003,4500,0.22,0,Civil servant,true',
+  'LF-2026-3004,1900,0.54,3,Freelance,false',
+  'LF-2026-3005,2750,,1,Permanent contract,true',
+].join('\n');
 
 export function DatasetWorkbenchView() {
   const [datasets, setDatasets] = useState<DatasetInfo[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
+  const [inspectTab, setInspectTab] = useState<'structure' | 'analysis'>('structure');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [imputation, setImputation] = useState<ImputationStrategy>('median');
   const [scaling, setScaling] = useState<ScalingMethod>('robust');
@@ -49,6 +62,29 @@ export function DatasetWorkbenchView() {
   }, [load]);
 
   const selected = datasets.find((item) => item.id === selectedId) ?? datasets[0];
+
+  async function handleCsvText(fileName: string, csvText: string) {
+    setUploading(true);
+    try {
+      const created = await aiWorkbenchApi.uploadDataset(fileName, csvText);
+      setDatasets((current) => [created, ...current]);
+      setSelectedId(created.id);
+      setInspectTab('structure');
+      show(`Uploaded ${created.name} (${created.rows} rows × ${created.columns.length} cols).`);
+    } catch (err) {
+      show(err instanceof Error ? err.message : 'Could not parse uploaded CSV.');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const text = await file.text();
+    await handleCsvText(file.name, text);
+  }
 
   async function handlePreprocess(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -122,12 +158,34 @@ export function DatasetWorkbenchView() {
         <div className="workbench-grid">
           <div className="panel workbench-panel">
             <div className="drawer-section-head">
-              <h2>1. Dataset analysis</h2>
-              {selected && (
-                <span className={`review-status ${selected.preprocessed ? 'validated' : 'pending'}`}>
-                  {selected.preprocessed ? 'Preprocessed' : 'Needs preprocessing'}
-                </span>
-              )}
+              <h2>1. Dataset inspection & analysis</h2>
+              <div className="upload-actions">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="sr-only"
+                  onChange={(event) => void handleFileChange(event)}
+                  aria-label="Upload CSV dataset"
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={uploading}
+                  onClick={() => void handleCsvText('sample_loan_intake.csv', SAMPLE_UPLOAD_CSV)}
+                >
+                  Load sample CSV
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload size={14} />
+                  {uploading ? 'Inspecting…' : 'Upload CSV'}
+                </button>
+              </div>
             </div>
 
             <div className="dataset-tabs" role="tablist" aria-label="Select dataset">
@@ -174,35 +232,60 @@ export function DatasetWorkbenchView() {
                   </p>
                 )}
 
-                <div className="table-wrap">
-                  <table className="apps-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Feature</th>
-                        <th scope="col">Type</th>
-                        <th scope="col">Missing</th>
-                        <th scope="col">Distribution</th>
-                        <th scope="col">Corr.</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selected.features.map((feature) => (
-                        <tr key={feature.name}>
-                          <td>
-                            <strong className="mono">{feature.name}</strong>
-                          </td>
-                          <td>{feature.type}</td>
-                          <td className="mono">{formatPercent(feature.missingRate)}</td>
-                          <td>{feature.summary}</td>
-                          <td className="mono">
-                            {feature.correlationWithApproval > 0 ? '+' : ''}
-                            {feature.correlationWithApproval.toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="filter-tabs" role="tablist" aria-label="Inspection view">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={inspectTab === 'structure'}
+                    className={`filter-tab ${inspectTab === 'structure' ? 'active' : ''}`}
+                    onClick={() => setInspectTab('structure')}
+                  >
+                    Structure & Preview
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={inspectTab === 'analysis'}
+                    className={`filter-tab ${inspectTab === 'analysis' ? 'active' : ''}`}
+                    onClick={() => setInspectTab('analysis')}
+                  >
+                    Feature Analysis
+                  </button>
                 </div>
+
+                {inspectTab === 'structure' ? (
+                  <DatasetInspector dataset={selected} />
+                ) : (
+                  <div className="table-wrap">
+                    <table className="apps-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Feature</th>
+                          <th scope="col">Type</th>
+                          <th scope="col">Missing</th>
+                          <th scope="col">Distribution</th>
+                          <th scope="col">Corr.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selected.features.map((feature) => (
+                          <tr key={feature.name}>
+                            <td>
+                              <strong className="mono">{feature.name}</strong>
+                            </td>
+                            <td>{feature.type}</td>
+                            <td className="mono">{formatPercent(feature.missingRate)}</td>
+                            <td>{feature.summary}</td>
+                            <td className="mono">
+                              {feature.correlationWithApproval > 0 ? '+' : ''}
+                              {feature.correlationWithApproval.toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </>
             )}
           </div>

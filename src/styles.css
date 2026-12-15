@@ -405,68 +405,100 @@ tr:focus-visible {
   color: var(--brand);
 }
 
+.role-picker {
+  display: grid;
+  gap: 14px;
+}
+
+.role-picker-head h2 {
+  margin: 6px 0 4px;
+  font-size: clamp(20px, 2.1vw, 25px);
+  letter-spacing: -0.03em;
+}
+
+.role-picker-head p {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
 .role-cards {
   display: grid;
-  gap: 18px;
+  gap: 8px;
   position: relative;
 }
 
 .role-card {
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
   text-align: left;
-  border-radius: 22px;
-  padding: 26px 26px 24px;
-  border: 1px solid transparent;
-  overflow: hidden;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.role-client::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(120deg, rgba(255, 255, 255, 0.55), transparent 42%);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  pointer-events: none;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(11, 18, 32, 0.09);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
 .role-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-lg);
-}
-
-.role-client:hover::before {
-  opacity: 1;
-}
-
-.role-client {
-  background: #fff;
-  border-color: var(--line);
+  transform: translateY(-1px);
+  border-color: #d6d9f5;
   box-shadow: var(--shadow-md);
 }
 
-.role-client:hover {
-  border-color: #d6d9f5;
-}
-
-.role-top {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
 .role-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   display: grid;
   place-items: center;
-  background: var(--brand-soft);
-  color: var(--brand);
-  box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.1);
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(11, 18, 32, 0.05);
+}
+
+.tone-indigo {
+  background: #eef0ff;
+  color: #4f46e5;
+}
+
+.tone-teal {
+  background: #e7f7f4;
+  color: #0f766e;
+}
+
+.tone-amber {
+  background: #fdf3e3;
+  color: #b45309;
+}
+
+.tone-violet {
+  background: #f4ecff;
+  color: #7c3aed;
+}
+
+.tone-blue {
+  background: #e8f4ff;
+  color: #0369a1;
+}
+
+.role-body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.role-code {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.role-name {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
 }
 
 .role-kicker {
@@ -478,43 +510,22 @@ tr:focus-visible {
   color: var(--muted);
 }
 
-.role-card h2 {
-  font-size: 25px;
-  letter-spacing: -0.03em;
-  margin: 6px 0 8px;
-}
-
-.role-card p {
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: #5d6982;
-  max-width: 42ch;
-}
-
-.role-action {
-  margin-top: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-weight: 800;
-  font-size: 13px;
-  color: var(--brand);
-}
-
 .role-arrow {
-  width: 30px;
-  height: 30px;
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
+  flex: none;
   display: grid;
   place-items: center;
   border: 1px solid rgba(79, 70, 229, 0.2);
   background: rgba(79, 70, 229, 0.06);
+  color: var(--brand);
   transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
 
 .role-card:hover .role-arrow {
-  transform: translateX(3px);
+  transform: translateX(2px);
   background: var(--brand);
   border-color: var(--brand);
   color: #fff;
@@ -3754,4 +3765,1442 @@ tr:focus-visible {
     font-size: 18px;
   }
 }
+
+
+/* ---------- Domain AI Expert workspace ---------- */
+
+.model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #344054;
+  white-space: nowrap;
+}
+
+.model-chip svg {
+  color: var(--brand);
+}
+
+.model-chip-version {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.env-badge {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--teal);
+  background: rgba(15, 118, 110, 0.08);
+  border: 1px solid rgba(15, 118, 110, 0.18);
+  white-space: nowrap;
+}
+
+.expert-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.expert-main {
+  flex: 1;
+  padding-top: 34px;
+  padding-bottom: 72px;
+}
+
+.workspace-nav {
+  position: sticky;
+  top: 74px;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px) saturate(150%);
+  border-bottom: 1px solid var(--line);
+}
+
+.workspace-nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  overflow-x: auto;
+}
+
+.workspace-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.workspace-nav-link:hover {
+  background: #f4f5fa;
+  color: var(--ink);
+}
+
+.workspace-nav-link.active {
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: rgba(79, 70, 229, 0.16);
+}
+
+.expert-overview {
+  display: grid;
+  gap: 22px;
+}
+
+.expert-hero {
+  padding: 34px;
+  position: relative;
+  overflow: hidden;
+}
+
+.expert-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, #4f46e5, #7c3aed 40%, #06b6d4);
+}
+
+.expert-hero h1 {
+  margin: 18px 0 10px;
+  font-size: clamp(26px, 3.4vw, 36px);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.expert-version {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.55em;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+.expert-lede {
+  color: var(--muted);
+  max-width: 68ch;
+  font-size: 13.5px;
+}
+
+.expert-facts {
+  margin: 26px 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.expert-facts div {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8f9fc;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+
+.expert-facts dt {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.expert-facts dd {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.expert-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.expert-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 26px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+
+.expert-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(79, 70, 229, 0.28);
+  box-shadow: 0 20px 40px -30px rgba(11, 18, 32, 0.55);
+}
+
+.expert-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid rgba(79, 70, 229, 0.14);
+}
+
+.expert-card-kicker {
+  margin-top: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.expert-card h2 {
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.expert-card p {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.expert-card-action {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--brand);
+}
+
+.expert-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.05);
+  border: 1px solid rgba(79, 70, 229, 0.12);
+  color: #475467;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.expert-note svg {
+  color: var(--brand);
+  flex: none;
+  margin-top: 1px;
+}
+
+.expert-empty {
+  max-width: 720px;
+  margin: 12px auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.expert-empty .btn {
+  margin-top: 8px;
+}
+
+.notice-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  border: 1px solid rgba(181, 71, 8, 0.2);
+  color: var(--amber);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.notice-box svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.login-back:hover {
+  color: var(--brand);
+}
+
+.landing-foot-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 800;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--brand-strong);
+}
+
+@media (max-width: 900px) {
+  .expert-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .expert-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .model-chip {
+    display: none;
+  }
+
+  .expert-hero {
+    padding: 24px;
+  }
+
+  .expert-main {
+    padding-top: 22px;
+    padding-bottom: 52px;
+  }
+}
+
+@media (max-width: 560px) {
+  .env-badge {
+    display: none;
+  }
+
+  .expert-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .header-user-role {
+    display: none;
+  }
+
+  .expert-card {
+    padding: 20px;
+  }
+}
+
+/* ======================================================================
+   >>> TASK 6.1 — TRAINED AI MODELS PREDICTION FEED — START
+   ====================================================================== */
+
+.expert-area {
+  display: grid;
+  gap: 20px;
+}
+
+.expert-area-head {
+  padding: 28px 30px;
+}
+
+.expert-area-head h1 {
+  margin: 6px 0 8px;
+  font-size: clamp(1.5rem, 2.5vw, 1.95rem);
+  letter-spacing: -0.025em;
+}
+
+.expert-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+}
+
+.loading-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 24px;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.predictions-table tbody tr {
+  cursor: pointer;
+}
+
+.predictions-table tbody tr:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.record-ref {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.cell-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.cell-muted {
+  color: var(--ink-faint);
+  font-size: 0.82rem;
+}
+
+.model-cell-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.model-version-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--brand-soft, #eef2ff);
+  color: var(--brand-strong, #3730a3);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.prediction-pill,
+.class-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.prediction-pill.approved,
+.class-pill.approved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.prediction-pill.denied,
+.class-pill.denied {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.confidence-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.confidence-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #e2e8f0);
+  overflow: hidden;
+  min-width: 56px;
+}
+
+.confidence-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 180ms ease;
+}
+
+.confidence-fill.high {
+  background: #16a34a;
+}
+
+.confidence-fill.medium {
+  background: #d97706;
+}
+
+.confidence-fill.low {
+  background: #dc2626;
+}
+
+.review-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.review-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.review-status.validated {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.review-status.flagged {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.pred-card {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pred-card-top,
+.pred-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pred-card-person {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pred-card-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pagination-page {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* <<< TASK 6.1 — TRAINED AI MODELS PREDICTION FEED — END */
+
+/* ======================================================================
+   >>> TASK 6.2 — PREDICTION DETAIL & LOAN APPROVAL RELEVANCE — START
+   ====================================================================== */
+
+.prediction-drawer {
+  width: min(640px, 100vw);
+}
+
+.score-list {
+  display: grid;
+  gap: 10px;
+}
+
+.score-row {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+}
+
+.score-row.selected {
+  border-color: var(--brand, #4338ca);
+  background: var(--brand-soft, #eef2ff);
+}
+
+.score-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.88rem;
+}
+
+.score-selected {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--brand, #4338ca);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.score-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #e2e8f0);
+  overflow: hidden;
+}
+
+.score-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.score-fill.approved {
+  background: #16a34a;
+}
+
+.score-fill.denied {
+  background: #dc2626;
+}
+
+.score-note {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.relevance-section {
+  display: grid;
+  gap: 10px;
+}
+
+.relevance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.relevance-badge.aligned {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.relevance-badge.policy-conflict {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.relevance-badge.conservative-denial {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.relevance-summary {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.relevance-signals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.relevance-signal {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  display: grid;
+  gap: 2px;
+}
+
+.relevance-signal.positive {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.relevance-signal.risk {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.relevance-signal-label {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.relevance-signal-detail {
+  font-size: 0.83rem;
+  color: var(--ink);
+}
+
+.review-section {
+  display: grid;
+  gap: 12px;
+}
+
+.review-form {
+  display: grid;
+  gap: 12px;
+}
+
+.decision-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.decision-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  text-align: left;
+  cursor: pointer;
+}
+
+.decision-card.selected {
+  border-color: var(--brand, #4338ca);
+  background: var(--brand-soft, #eef2ff);
+}
+
+.decision-card strong {
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.decision-card span {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.review-error,
+.review-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.review-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.review-saved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.review-history {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 560px) {
+  .relevance-signals,
+  .decision-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* <<< TASK 6.2 — PREDICTION DETAIL & LOAN APPROVAL RELEVANCE — END */
+
+/* ======================================================================
+   >>> TASK 7.1 — MODEL INFORMATION & DOMAIN INTERPRETATION — START
+   ====================================================================== */
+
+.model-context-banner {
+  padding: 18px 22px;
+  display: grid;
+  gap: 10px;
+  border-left: 4px solid var(--brand, #4338ca);
+}
+
+.model-context-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.model-context-head h2 {
+  margin: 4px 0 0;
+  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-context-summary {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.model-context-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.model-context-meta strong {
+  color: var(--ink);
+}
+
+.interpretation-section {
+  display: grid;
+  gap: 12px;
+}
+
+.margin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.margin-badge.decisive {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.margin-badge.moderate {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.margin-badge.borderline {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.model-info-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+}
+
+.model-info-row {
+  display: grid;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+
+.model-info-row span {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+}
+
+.model-info-row strong {
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* <<< TASK 7.1 — MODEL INFORMATION & DOMAIN INTERPRETATION — END */
+
+/* ======================================================================
+   >>> TASK 7.2 — INTERPRETATION REMARKS & DOMAIN RELEVANCE — START
+   ====================================================================== */
+
+.review-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.decision-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.decision-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  cursor: pointer;
+}
+
+.decision-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.decision-option.selected.agree {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+
+.decision-option.selected.disagree {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.decision-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #f1f5f9);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.decision-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.decision-copy strong {
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.decision-copy span {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+.remark-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.remark-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.remark-chip:hover {
+  border-color: var(--brand, #4338ca);
+  color: var(--brand-strong, #3730a3);
+}
+
+.review-history {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  display: grid;
+  gap: 6px;
+}
+
+.review-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.review-history-head strong {
+  color: var(--ink);
+}
+
+.review-history p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.review-history-prev {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.meaningfulness-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.meaningfulness-badge.meaningful {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.meaningfulness-badge.needs-context {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.meaningfulness-badge.not-meaningful {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.remark-preview {
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: italic;
+}
+
+.form-error,
+.form-success {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.form-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.form-success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+@media (max-width: 560px) {
+  .decision-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* <<< TASK 7.2 — INTERPRETATION REMARKS & DOMAIN RELEVANCE — END */
+
+/* ======================================================================
+   >>> TASK 8.1 — AI WORKSPACE: DATASETS, ANALYSIS & PREPROCESSING — START
+   ====================================================================== */
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.workbench-panel {
+  padding: 22px 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.workbench-panel h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.workbench-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+.dataset-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.dataset-tab {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dataset-tab.active {
+  border-color: var(--brand, #4338ca);
+  background: var(--brand-soft, #eef2ff);
+}
+
+.dataset-tab strong {
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.dataset-tab span {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.class-balance-box {
+  display: grid;
+  gap: 6px;
+}
+
+.pipeline-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.range-slider {
+  width: 100%;
+  accent-color: var(--brand, #4338ca);
+}
+
+@media (max-width: 960px) {
+  .workbench-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* <<< TASK 8.1 — AI WORKSPACE: DATASETS, ANALYSIS & PREPROCESSING — END */
+
+/* ======================================================================
+   >>> TASK 8.2 — MODEL TRAINING WORKBENCH & EVALUATION — START
+   ====================================================================== */
+
+.threshold-bar {
+  justify-content: space-between;
+}
+
+.threshold-control {
+  display: grid;
+  gap: 4px;
+  min-width: 240px;
+  flex: 1;
+  max-width: 360px;
+}
+
+.threshold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+}
+
+.metric-card {
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  display: grid;
+  gap: 4px;
+}
+
+.metric-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.metric-value {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.metric-hint {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+.metric-delta {
+  margin-top: 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.metric-delta.good {
+  color: #166534;
+}
+
+.metric-delta.bad {
+  color: #991b1b;
+}
+
+.metric-delta.neutral {
+  color: var(--ink-muted);
+}
+
+.matrix-panel {
+  padding: 22px 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.section-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.section-head p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.matrix-wrap {
+  overflow-x: auto;
+}
+
+.matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.matrix-table th,
+.matrix-table td {
+  padding: 12px 14px;
+  border: 1px solid var(--border, #e2e8f0);
+  text-align: center;
+}
+
+.matrix-table th {
+  background: var(--surface-subtle, #f8fafc);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.matrix-corner {
+  text-align: left !important;
+  color: var(--ink-muted) !important;
+  font-size: 0.78rem;
+}
+
+.matrix-cell strong {
+  display: block;
+  font-size: 1.2rem;
+  color: var(--ink);
+}
+
+.matrix-cell span {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.matrix-cell.correct {
+  background: #f0fdf4;
+}
+
+.matrix-cell.error {
+  background: #fef2f2;
+}
+
+.matrix-total {
+  font-weight: 700;
+  background: var(--surface-subtle, #f8fafc);
+}
+
+.class-breakdown {
+  margin-top: 4px;
+}
+
+/* <<< TASK 8.2 — MODEL TRAINING WORKBENCH & EVALUATION — END */
+
+/* ======================================================================
+   >>> TASK 9.2 — LOAN ELIGIBILITY RULES MANAGEMENT — START
+   ====================================================================== */
+
+.rules-list {
+  display: grid;
+  gap: 14px;
+}
+
+.rule-card {
+  padding: 20px 22px;
+  display: grid;
+  gap: 14px;
+}
+
+.rule-card.inactive {
+  opacity: 0.72;
+}
+
+.rule-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rule-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.rule-title-row h2 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.rule-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rule-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #e2e8f0);
+}
+
+.rule-meta {
+  display: grid;
+  gap: 3px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.rule-meta strong {
+  color: var(--ink);
+}
+
+.rule-edit-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #e2e8f0);
+}
+
+/* <<< TASK 9.2 — LOAN ELIGIBILITY RULES MANAGEMENT — END */
 

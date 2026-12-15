@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import { useExpertSession } from '../components/ExpertSessionContext';
 import { ExpertHeader } from '../components/ExpertHeader';
 import { AREA_PATHS, WorkspaceNav } from '../components/WorkspaceNav';
@@ -8,6 +7,8 @@ import { ArrowRight, FileText, ShieldCheck, Sparkles, TrendUp } from '../compone
 import { EXPERT_TRACKS, trackQuery } from '../expertTracks';
 import type { ExpertSession } from '../auth';
 import { DatasetWorkbenchView } from '../components/DatasetWorkbenchView';
+import { EvaluationView } from '../components/EvaluationView';
+import { ModelTrainingView } from '../components/ModelTrainingView';
 import { PredictionsView } from '../components/PredictionsView';
 
 function areaFromPath(): WorkspaceArea {
@@ -52,23 +53,9 @@ export function ExpertWorkspace() {
       <main className="container expert-main">
         {area === 'overview' && <OverviewPanel session={session} onNavigate={navigate} />}
         {area === 'datasets' && <DatasetWorkbenchView />}
-        {area === 'training' && (
-          <AreaPlaceholder
-            icon={<TrendUp size={24} />}
-            title="Model Training"
-            body="The model training workbench is being connected next. It will allow configuring hyperparameters and launching training runs on preprocessed datasets."
-            onBack={() => navigate('overview')}
-          />
-        )}
+        {area === 'training' && <ModelTrainingView />}
         {area === 'predictions' && <PredictionsView session={session} />}
-        {area === 'evaluation' && (
-          <AreaPlaceholder
-            icon={<ShieldCheck size={24} />}
-            title="Evaluation"
-            body="The evaluation evidence for this model version is not connected yet. Once it is, the metrics, the confusion matrix and the dataset context will load here."
-            onBack={() => navigate('overview')}
-          />
-        )}
+        {area === 'evaluation' && <EvaluationView session={session} />}
       </main>
     </div>
   );
@@ -179,29 +166,6 @@ function OverviewPanel({
           decision.
         </span>
       </div>
-    </section>
-  );
-}
-
-function AreaPlaceholder({
-  icon,
-  title,
-  body,
-  onBack,
-}: {
-  icon: ReactNode;
-  title: string;
-  body: string;
-  onBack: () => void;
-}) {
-  return (
-    <section className="panel empty-state expert-empty">
-      <span className="empty-icon">{icon}</span>
-      <h3>{title}</h3>
-      <p>{body}</p>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
-        Back to overview
-      </button>
     </section>
   );
 }

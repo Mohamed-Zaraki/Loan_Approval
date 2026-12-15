@@ -578,6 +578,12 @@ export function ClientPage() {
                 {/* ======================================================================
                     >>> TASK 3.2 — FINANCES & LOAN TERMS — START
                     ====================================================================== */}
+                {/* ========================================================================
+                    START OF BRANCH
+                    Task-3.2-Implement-the-finances-and-loan-term-steps-with-live-payment-and-debt-ratio-assessment
+                    Task 3.2 — Implement the finances and loan term steps with live payment and debt ratio assessment
+                    User story 3 — Enter Applicant and Loan Information
+                    ======================================================================== */}
                 {step === 2 && (
                   <div className="step-body">
                     <h2>Financial position</h2>

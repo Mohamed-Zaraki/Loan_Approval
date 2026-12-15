@@ -467,6 +467,12 @@ export function ClientPage() {
                 {/* ======================================================================
                     >>> TASK 3.1 — APPLICANT STEP — START
                     ====================================================================== */}
+                {/* ========================================================================
+                    START OF BRANCH
+                    Task-3.1-Implement-the-applicant-step-with-CNIB-age-occupation-family-and-employment-inputs
+                    Task 3.1 — Implement the applicant step with CNIB, age, occupation, family and employment inputs
+                    User story 3 — Enter Applicant and Loan Information
+                    ======================================================================== */}
                 {step === 1 && (
                   <div className="step-body">
                     <h2>Applicant details</h2>

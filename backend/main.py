@@ -1,21 +1,40 @@
-"""REST API for the LoanFlow MySQL schema in ../sql/schema.sql."""
+"""REST API for the LoanFlow MySQL schema in ../sql/schema.sql.
+
+Authentication, roles and database helpers live in security.py and
+database.py; feature routers are mounted from routers/.
+"""
 
 import os
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
-import jwt
 import mysql.connector
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
-from pwdlib import PasswordHash
-from pwdlib.exceptions import UnknownHashError
+
+from database import connect, raise_database_error
+from security import (
+    SESSION_COOKIE,
+    SESSION_HOURS,
+    LoginIn,
+    cookie_samesite,
+    cookie_secure,
+    create_session_token,
+    current_staff,
+    password_hasher,
+    require_role,
+    staff_session,
+)
+from routers.rules import router as rules_router
+from routers.datasets import router as datasets_router
+from routers.models import router as models_router
+from rules_engine import age_from_date_of_birth, evaluate_row
 
 load_dotenv()
 
@@ -29,46 +48,22 @@ def cors_origins() -> list[str]:
     return origins or DEFAULT_CORS_ORIGINS.split(",")
 
 
-def cookie_secure() -> bool:
-    return os.getenv("COOKIE_SECURE", "false").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def cookie_samesite() -> Literal["lax", "strict", "none"]:
-    value = os.getenv("COOKIE_SAMESITE", "lax").strip().lower()
-    return value if value in {"lax", "strict", "none"} else "lax"
-
-
 app = FastAPI(title="LoanFlow API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
 
-
-def connect():
-    return mysql.connector.connect(
-        host=os.getenv("DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("DB_PORT", "3306")),
-        user=os.getenv("DB_USER", "root"),
-        password=os.getenv("DB_PASSWORD", ""),
-        database=os.getenv("DB_NAME", "loan_approval_db"),
-    )
+app.include_router(rules_router)
+app.include_router(datasets_router)
+app.include_router(models_router)
 
 
 MIN_APPLICANT_AGE = 18
 MAX_APPLICANT_AGE = 120
-
-
-def age_from_date_of_birth(date_of_birth: date, today: date | None = None) -> int:
-    """Whole years between a birth date and today."""
-    reference = today or date.today()
-    years = reference.year - date_of_birth.year
-    if (reference.month, reference.day) < (date_of_birth.month, date_of_birth.day):
-        years -= 1
-    return years
 
 
 class ApplicantIn(BaseModel):
@@ -118,62 +113,9 @@ class ApplicationIn(BaseModel):
 class DecisionIn(BaseModel):
     status: Literal["approved", "denied"]
     reason: str = Field(min_length=8)
-
-
-class ManagerLoginIn(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=1, max_length=256)
-
-
-password_hasher = PasswordHash.recommended()
-SESSION_COOKIE = "loanflow_manager_session"
-SESSION_HOURS = 8
-
-
-def auth_secret() -> str:
-    secret = os.getenv("AUTH_SECRET_KEY", "")
-    if len(secret) < 32:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Manager authentication is not configured: set AUTH_SECRET_KEY "
-                "to at least 32 characters (see backend/.env.example)."
-            ),
-        )
-    return secret
-
-
-def manager_session(manager_id: int, email: str, name: str) -> dict:
-    return {"managerId": manager_id, "email": email, "name": name}
-
-
-def current_manager(request: Request) -> dict:
-    token = request.cookies.get(SESSION_COOKIE)
-    if not token:
-        raise HTTPException(status_code=401, detail="Manager sign-in required.")
-    try:
-        claims = jwt.decode(token, auth_secret(), algorithms=["HS256"])
-        manager_id = int(claims["sub"])
-    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
-        raise HTTPException(status_code=401, detail="Manager session expired. Sign in again.")
-
-    connection = None
-    try:
-        connection = connect()
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT manager_id, name, email FROM bank_managers WHERE manager_id=%s AND password_hash IS NOT NULL",
-            (manager_id,),
-        )
-        manager = cursor.fetchone()
-        if not manager:
-            raise HTTPException(status_code=401, detail="Manager account is no longer available.")
-        return manager_session(manager["manager_id"], manager["email"], manager["name"])
-    except mysql.connector.Error as exc:
-        raise_database_error(exc)
-    finally:
-        if connection and connection.is_connected():
-            connection.close()
+    # A manager may approve despite a failed required rule, but the override is
+    # recorded in the decision reason.
+    override: bool = False
 
 
 JOINED_SELECT = """SELECT a.application_id, a.applicant_id, a.monthly_income,
@@ -258,10 +200,6 @@ def get_row_by_reference(cursor, app_ref: str):
     return row if row and reference(row) == app_ref else None
 
 
-def raise_database_error(exc: mysql.connector.Error):
-    raise HTTPException(status_code=503, detail=f"Database error: {exc.msg}")
-
-
 @app.get("/api/health")
 def health():
     try:
@@ -273,21 +211,22 @@ def health():
 
 
 @app.post("/api/auth/login")
-def login_manager(payload: ManagerLoginIn, response: Response):
+def login_staff(payload: LoginIn, response: Response):
     connection = None
     try:
         connection = connect()
         cursor = connection.cursor(dictionary=True)
         cursor.execute(
-            "SELECT manager_id, name, email, password_hash FROM bank_managers WHERE email=%s",
+            "SELECT manager_id, name, email, password_hash, role, is_active "
+            "FROM bank_managers WHERE email=%s",
             (payload.email.strip().lower(),),
         )
-        manager = cursor.fetchone()
+        staff = cursor.fetchone()
         password_ok = False
-        if manager and manager["password_hash"]:
+        if staff and staff["password_hash"]:
             try:
                 password_ok = password_hasher.verify(
-                    payload.password, manager["password_hash"]
+                    payload.password, staff["password_hash"]
                 )
             except UnknownHashError:
                 # The column does not contain an Argon2id hash (for example a
@@ -296,13 +235,14 @@ def login_manager(payload: ManagerLoginIn, response: Response):
                 password_ok = False
         if not password_ok:
             raise HTTPException(status_code=401, detail="Incorrect email or password.")
+        if not staff["is_active"]:
+            raise HTTPException(
+                status_code=403,
+                detail="This account has been deactivated. Contact an administrator.",
+            )
 
-        expires = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
-        token = jwt.encode(
-            {"sub": str(manager["manager_id"]), "exp": expires},
-            auth_secret(),
-            algorithm="HS256",
-        )
+        role = staff["role"] or "ADMIN"
+        token = create_session_token(staff["manager_id"], role)
         response.set_cookie(
             key=SESSION_COOKIE,
             value=token,
@@ -312,7 +252,7 @@ def login_manager(payload: ManagerLoginIn, response: Response):
             samesite=cookie_samesite(),
             path="/api",
         )
-        return manager_session(manager["manager_id"], manager["email"], manager["name"])
+        return staff_session(staff["manager_id"], staff["email"], staff["name"], role)
     except HTTPException:
         raise
     except mysql.connector.Error as exc:
@@ -323,8 +263,8 @@ def login_manager(payload: ManagerLoginIn, response: Response):
 
 
 @app.get("/api/auth/me")
-def get_manager_session(manager: dict = Depends(current_manager)):
-    return manager
+def get_staff_session(staff: dict = Depends(current_staff)):
+    return staff
 
 
 @app.post("/api/auth/logout", status_code=204)
@@ -339,7 +279,7 @@ def logout_manager(response: Response):
 
 
 @app.get("/api/applications")
-def list_applications(manager: dict = Depends(current_manager)):
+def list_applications(staff: dict = Depends(require_role("ADMIN"))):
     connection = None
     try:
         connection = connect()
@@ -363,6 +303,29 @@ def get_application(application_id: str):
         if not row:
             raise HTTPException(status_code=404, detail="Application not found.")
         return {"application": serialize(row)}
+    except mysql.connector.Error as exc:
+        raise_database_error(exc)
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+@app.post("/api/applications/{application_id}/evaluate")
+def evaluate_application(
+    application_id: str,
+    staff: dict = Depends(require_role("ADMIN", "DOMAIN_EXPERT")),
+):
+    """Run the active eligibility rules against one application (read-only)."""
+    connection = None
+    try:
+        connection = connect()
+        cursor = connection.cursor(dictionary=True)
+        row = get_row_by_reference(cursor, application_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Application not found.")
+        return {"applicationId": application_id, "evaluation": evaluate_row(cursor, row)}
+    except HTTPException:
+        raise
     except mysql.connector.Error as exc:
         raise_database_error(exc)
     finally:
@@ -445,7 +408,7 @@ def create_application(payload: ApplicationIn):
 def decide_application(
     application_id: str,
     payload: DecisionIn,
-    manager: dict = Depends(current_manager),
+    staff: dict = Depends(require_role("ADMIN")),
 ):
     connection = None
     try:
@@ -471,21 +434,48 @@ def decide_application(
         if decision and decision["status"] != "PENDING":
             raise HTTPException(status_code=409, detail="This application has already been decided.")
 
-        manager_id = manager["managerId"]
+        manager_id = staff["managerId"]
+
+        # Evaluate the active policy before recording the decision. A failed
+        # required rule blocks an approval unless the manager explicitly
+        # overrides it, and the snapshot is kept with the decision.
+        cursor.execute(JOINED_SELECT + " WHERE a.application_id=%s", (numeric_id,))
+        application_row = cursor.fetchone()
+        evaluation = evaluate_row(cursor, application_row) if application_row else None
+        failed_required = evaluation["requiredFailures"] if evaluation else []
+
+        if payload.status == "approved" and failed_required and not payload.override:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Required eligibility rules are not met: "
+                    + ", ".join(failed_required)
+                    + ". Provide an override reason to approve anyway."
+                ),
+            )
+
+        reason = payload.reason
+        if evaluation:
+            failures = failed_required + evaluation["advisoryFailures"]
+            summary = f"Rules {evaluation['passedRules']}/{evaluation['activeRules']} passed"
+            if failures:
+                summary += f"; failed: {', '.join(failures)}"
+            label = "Rules override" if payload.status == "approved" and failed_required else "Rules"
+            reason = f"{payload.reason}\n\n[{label}] {summary}"
 
         db_status = "APPROVED" if payload.status == "approved" else "REJECTED"
         if decision:
             cursor.execute(
                 """UPDATE loan_decisions SET status=%s, reason=%s, decision_date=NOW(),
                    decided_by_manager_id=%s WHERE decision_id=%s""",
-                (db_status, payload.reason, manager_id, decision["decision_id"]),
+                (db_status, reason, manager_id, decision["decision_id"]),
             )
         else:
             cursor.execute(
                 """INSERT INTO loan_decisions
                    (application_id, status, reason, decided_by_manager_id)
                    VALUES (%s,%s,%s,%s)""",
-                (numeric_id, db_status, payload.reason, manager_id),
+                (numeric_id, db_status, reason, manager_id),
             )
         cursor.execute(
             "UPDATE loan_applications SET reviewed_by_manager_id=%s WHERE application_id=%s",

@@ -7,6 +7,7 @@ import type { WorkspaceArea } from '../components/WorkspaceNav';
 import { ArrowRight, ShieldCheck, Sparkles, TrendUp } from '../components/Icons';
 import { EXPERT_TRACKS, trackQuery } from '../expertTracks';
 import type { ExpertSession } from '../auth';
+import { PredictionsView } from '../components/PredictionsView';
 
 function areaFromPath(): WorkspaceArea {
   const path = window.location.pathname.replace(/\/+$/, '');
@@ -47,14 +48,7 @@ export function ExpertWorkspace() {
 
       <main className="container expert-main">
         {area === 'overview' && <OverviewPanel session={session} onNavigate={navigate} />}
-        {area === 'predictions' && (
-          <AreaPlaceholder
-            icon={<TrendUp size={24} />}
-            title="Predictions"
-            body="The prediction feed for this model version is not connected yet. Once it is, the scored applications, their confidence and their review status will load here."
-            onBack={() => navigate('overview')}
-          />
-        )}
+        {area === 'predictions' && <PredictionsView session={session} />}
         {area === 'evaluation' && (
           <AreaPlaceholder
             icon={<ShieldCheck size={24} />}

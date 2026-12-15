@@ -1,0 +1,507 @@
+// ======================================================================
+// >>> TASK 5.2 — PREDICTIONS, EVALUATION & VALIDATION — START
+// ======================================================================
+
+// ======================================================================
+// Frontend-only expert model adapter.
+//
+// The /expert workspace has no prediction or evaluation endpoint yet, so
+// this module serves a deterministic demo evaluation set and keeps the
+// expert's validation reviews in localStorage. It follows the contract the
+// API will expose later:
+//
+//   GET /api/expert/models/:version/predictions  -> Prediction[]
+//   PUT /api/expert/predictions/:id/review       -> Prediction
+//
+// Replace the body of these functions with httpApi calls when the endpoint
+// exists. The reviews below are demo data: they are not a lending decision
+// and they never leave the browser.
+// ======================================================================
+
+import { ANNUAL_INTEREST_RATE } from '../config';
+import { calculateMonthlyPayment } from '../utils/loan';
+import { ApiError } from './errors';
+
+export type PredictedClass = 'approved' | 'denied';
+export type ConfidenceBand = 'high' | 'medium' | 'low';
+export type ReviewDecision = 'agree' | 'disagree';
+export type ReviewStatus = 'pending' | 'validated' | 'flagged';
+export type EmploymentType =
+  | 'Permanent contract'
+  | 'Fixed-term contract'
+  | 'Freelance'
+  | 'Civil servant';
+
+export interface ScoredInput {
+  applicantName: string;
+  age: number;
+  job: string;
+  employment: EmploymentType;
+  monthlyIncome: number;
+  existingMonthlyDebt: number;
+  loanAmount: number;
+  durationMonths: number;
+  estimatedMonthlyPayment: number;
+  debtRatio: number;
+  missedPayments: number;
+  purpose: string;
+}
+
+export interface PredictionReview {
+  decision: ReviewDecision;
+  note: string;
+  status: ReviewStatus;
+  reviewedBy: string;
+  reviewedAt: string;
+  /** Status the prediction had before this review was saved. */
+  previousStatus: ReviewStatus;
+}
+
+export interface TrainedModelInfo {
+  id: string;
+  name: string;
+  version: string;
+  family: string;
+  threshold: number;
+  summary: string;
+}
+
+export interface Prediction {
+  id: string;
+  applicationRef: string;
+  scoredAt: string;
+  modelId: string;
+  modelName: string;
+  modelVersion: string;
+  modelFamily: string;
+  predictedClass: PredictedClass;
+  /** Probability for each class, 0–1. */
+  scores: Record<PredictedClass, number>;
+  confidence: number;
+  confidenceBand: ConfidenceBand;
+  /** Decision threshold in force when the prediction was stored. */
+  threshold: number;
+  /** Null until the evaluation set is labelled. */
+  groundTruth: PredictedClass | null;
+  input: ScoredInput;
+  review: PredictionReview | null;
+}
+
+export interface ReviewInput {
+  decision: ReviewDecision;
+  status: ReviewStatus;
+  note: string;
+}
+
+export const MODEL_THRESHOLD = 0.5;
+
+export const TRAINED_MODELS: TrainedModelInfo[] = [
+  {
+    id: 'loan-risk-xgb-v1.4',
+    name: 'LoanRisk-XGBoost',
+    version: 'v1.4',
+    family: 'Gradient Boosted Trees',
+    threshold: 0.5,
+    summary: 'Primary production scoring model trained on historical retail loan outcomes.',
+  },
+  {
+    id: 'loan-risk-lgbm-v2.0',
+    name: 'LoanRisk-LightGBM',
+    version: 'v2.0',
+    family: 'Histogram Gradient Boosting',
+    threshold: 0.52,
+    summary: 'Candidate challenger model tuned for tighter debt-to-income sensitivity.',
+  },
+  {
+    id: 'loan-risk-logreg-v1.2',
+    name: 'LoanRisk-LogReg',
+    version: 'v1.2',
+    family: 'Calibrated Logistic Regression',
+    threshold: 0.5,
+    summary: 'Interpretable linear baseline used for policy-alignment benchmarking.',
+  },
+];
+export const CONFIDENCE_BANDS: { id: ConfidenceBand; label: string; hint: string }[] = [
+  { id: 'high', label: 'High', hint: '≥ 80% confidence' },
+  { id: 'medium', label: 'Medium', hint: '62–79% confidence' },
+  { id: 'low', label: 'Low', hint: '< 62% confidence' },
+];
+
+export const PREDICTED_CLASS_LABEL: Record<PredictedClass, string> = {
+  approved: 'Approved',
+  denied: 'Denied',
+};
+
+export const REVIEW_STATUS_LABEL: Record<ReviewStatus, string> = {
+  pending: 'Pending review',
+  validated: 'Validated',
+  flagged: 'Flagged for retraining',
+};
+
+const STORAGE_KEY = 'loanflow.expert.reviews.v1';
+const RESPONSE_DELAY_MS = 520;
+const PREDICTION_COUNT = 64;
+const SCORED_BASE = Date.parse('2026-12-14T18:00:00Z');
+
+const EMPLOYMENTS: EmploymentType[] = [
+  'Permanent contract',
+  'Permanent contract',
+  'Permanent contract',
+  'Fixed-term contract',
+  'Freelance',
+  'Civil servant',
+];
+
+const JOBS = [
+  'Nurse',
+  'Teacher',
+  'Accountant',
+  'Software engineer',
+  'Shop owner',
+  'Bus driver',
+  'Civil servant',
+  'Electrician',
+  'Sales manager',
+  'Pharmacist',
+];
+
+const PURPOSES = [
+  'Home renovation',
+  'Vehicle purchase',
+  'Business expansion',
+  'Debt consolidation',
+  'Education',
+  'Medical expenses',
+  'Equipment purchase',
+];
+
+const FIRST_NAMES = [
+  'Amine',
+  'Sofia',
+  'Yacine',
+  'Nadia',
+  'Karim',
+  'Leila',
+  'Rachid',
+  'Ines',
+  'Mehdi',
+  'Farida',
+  'Samir',
+  'Amina',
+];
+
+const LAST_NAMES = [
+  'Benali',
+  'Cherif',
+  'Haddad',
+  'Kaddour',
+  'Mansouri',
+  'Bouzid',
+  'Amrani',
+  'Taleb',
+  'Saidi',
+  'Belkacem',
+];
+
+const DURATIONS = [12, 18, 24, 36, 48, 60];
+
+const EMPLOYMENT_WEIGHT: Record<EmploymentType, number> = {
+  'Permanent contract': 0.9,
+  'Fixed-term contract': -0.35,
+  Freelance: -0.55,
+  'Civil servant': 0.65,
+};
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+/** Small deterministic PRNG so every reload shows the same evaluation set. */
+function mulberry32(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+function gaussian(next: () => number): number {
+  const u = Math.max(next(), Number.EPSILON);
+  const v = Math.max(next(), Number.EPSILON);
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function pick<T>(next: () => number, values: readonly T[]): T {
+  return values[Math.floor(next() * values.length)];
+}
+
+function sigmoid(value: number): number {
+  return 1 / (1 + Math.exp(-value));
+}
+
+function confidenceBand(confidence: number): ConfidenceBand {
+  if (confidence >= 0.8) return 'high';
+  if (confidence >= 0.62) return 'medium';
+  return 'low';
+}
+
+function missedPayments(next: () => number): number {
+  const draw = next();
+  if (draw < 0.58) return 0;
+  if (draw < 0.8) return 1;
+  if (draw < 0.94) return 2;
+  return 3;
+}
+
+/** Risk score shared by the model output and the hidden ground truth. */
+function riskLogit(input: ScoredInput): number {
+  const burden =
+    input.monthlyIncome > 0 ? input.estimatedMonthlyPayment / input.monthlyIncome : 1;
+  const loanToIncome = input.monthlyIncome > 0 ? input.loanAmount / input.monthlyIncome : 10;
+
+  return (
+    1.05 -
+    8.5 * Math.max(0, input.debtRatio - 0.28) -
+    0.9 * input.missedPayments -
+    3.2 * Math.max(0, burden - 0.2) -
+    0.22 * Math.max(0, loanToIncome - 2.5) +
+    EMPLOYMENT_WEIGHT[input.employment] +
+    (input.age >= 25 && input.age <= 58 ? 0.2 : -0.35)
+  );
+}
+
+function buildPredictions(): Prediction[] {
+  const next = mulberry32(0x5eed1234);
+
+  return Array.from({ length: PREDICTION_COUNT }, (_, index) => {
+    const employment = pick(next, EMPLOYMENTS);
+    const applicantName = `${pick(next, FIRST_NAMES)} ${pick(next, LAST_NAMES)}`;
+    const age = 22 + Math.floor(next() * 43);
+    const monthlyIncome = Math.max(1200, Math.round((1200 + next() * 4800) / 50) * 50);
+    const loanAmount = Math.max(5000, Math.round((5000 + next() * 45000) / 500) * 500);
+    const durationMonths = pick(next, DURATIONS);
+    const estimatedMonthlyPayment = calculateMonthlyPayment(
+      loanAmount,
+      ANNUAL_INTEREST_RATE,
+      durationMonths,
+    );
+    const existingMonthlyDebt = Math.round(monthlyIncome * (0.03 + next() * 0.3));
+    const debtRatio = (existingMonthlyDebt + estimatedMonthlyPayment) / monthlyIncome;
+
+    const input: ScoredInput = {
+      applicantName,
+      age,
+      job: pick(next, JOBS),
+      employment,
+      monthlyIncome,
+      existingMonthlyDebt,
+      loanAmount,
+      durationMonths,
+      estimatedMonthlyPayment,
+      debtRatio,
+      missedPayments: missedPayments(next),
+      purpose: pick(next, PURPOSES),
+    };
+
+    const model = TRAINED_MODELS[index % TRAINED_MODELS.length];
+    const modelBias =
+      model.id === 'loan-risk-lgbm-v2.0' ? -0.14 : model.id === 'loan-risk-logreg-v1.2' ? 0.08 : 0;
+    const approvedScore = sigmoid(riskLogit(input) + modelBias + gaussian(next) * 1.05);
+    const predictedClass: PredictedClass =
+      approvedScore >= model.threshold ? 'approved' : 'denied';
+
+    // The hidden label is correlated with the model input but not identical,
+    // so the evaluation set contains real disagreements to review.
+    const truthLogit = riskLogit(input) + gaussian(next) * 0.85;
+    let groundTruth: PredictedClass = truthLogit >= 0 ? 'approved' : 'denied';
+    if (next() < 0.04) {
+      groundTruth = groundTruth === 'approved' ? 'denied' : 'approved';
+    }
+    const labelled = index % 16 !== 15;
+
+    const confidence = Math.max(approvedScore, 1 - approvedScore);
+
+    return {
+      id: `PRED-2026-${String(1041 + index * 3)}`,
+      applicationRef: `LF-2026-${String(2041 + index * 3)}`,
+      scoredAt: new Date(SCORED_BASE - index * 5.4 * 60 * 60 * 1000).toISOString(),
+      modelId: model.id,
+      modelName: model.name,
+      modelVersion: model.version,
+      modelFamily: model.family,
+      predictedClass,
+      scores: {
+        approved: approvedScore,
+        denied: 1 - approvedScore,
+      },
+      confidence,
+      confidenceBand: confidenceBand(confidence),
+      threshold: model.threshold,
+      groundTruth: labelled ? groundTruth : null,
+      input,
+      review: null,
+    };
+  });
+}
+
+const BASE_PREDICTIONS = buildPredictions();
+
+function seededReviews(): Record<string, PredictionReview> {
+  const seed = (
+    index: number,
+    status: ReviewStatus,
+    decision: ReviewDecision,
+    note: string,
+    reviewedBy: string,
+    reviewedAt: string,
+  ): [string, PredictionReview] => [
+    BASE_PREDICTIONS[index].id,
+    { status, decision, note, reviewedBy, reviewedAt, previousStatus: 'pending' },
+  ];
+
+  return Object.fromEntries([
+    seed(
+      2,
+      'validated',
+      'agree',
+      'Debt ratio and repayment history match the lending policy. The score is plausible.',
+      'Domain Expert',
+      '2026-12-13T09:20:00.000Z',
+    ),
+    seed(
+      5,
+      'flagged',
+      'disagree',
+      'Approved despite three missed payments. The application should stay in manual review.',
+      'Domain + AI Expert',
+      '2026-12-13T14:05:00.000Z',
+    ),
+    seed(
+      9,
+      'validated',
+      'agree',
+      'High confidence and the features are representative of the approved portfolio.',
+      'AI Expert',
+      '2026-12-12T11:40:00.000Z',
+    ),
+    seed(
+      14,
+      'flagged',
+      'disagree',
+      'Low confidence with an income just above the minimum. The model needs a closer look.',
+      'AI Expert',
+      '2026-12-12T16:15:00.000Z',
+    ),
+    seed(
+      21,
+      'validated',
+      'agree',
+      'Denial is consistent with the debt-to-income policy threshold.',
+      'Domain Expert',
+      '2026-12-11T10:10:00.000Z',
+    ),
+  ]);
+}
+
+const SEEDED_REVIEWS = seededReviews();
+
+function readStoredReviews(): Record<string, PredictionReview> {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, PredictionReview>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return parsed;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredReviews(reviews: Record<string, PredictionReview>): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(reviews));
+  } catch {
+    // Storage can be full or disabled; the in-memory response still returns.
+  }
+}
+
+function clonePrediction(prediction: Prediction): Prediction {
+  return {
+    ...prediction,
+    scores: { ...prediction.scores },
+    input: { ...prediction.input },
+    review: prediction.review ? { ...prediction.review } : null,
+  };
+}
+
+function predictionsWithReviews(): Prediction[] {
+  const stored = readStoredReviews();
+  return BASE_PREDICTIONS.map((prediction) => {
+    const review = stored[prediction.id] ?? prediction.review ?? SEEDED_REVIEWS[prediction.id] ?? null;
+    return clonePrediction({ ...prediction, review });
+  });
+}
+
+export const expertApi = {
+  async listPredictions(modelId?: string): Promise<Prediction[]> {
+    await delay(RESPONSE_DELAY_MS);
+    const all = predictionsWithReviews();
+    const predictions =
+      modelId && modelId !== 'all'
+        ? all.filter((prediction) => prediction.modelId === modelId || prediction.modelVersion === modelId)
+        : all;
+    if (predictions.length === 0) {
+      throw new ApiError('No predictions are available for the selected model.', 404);
+    }
+    return predictions;
+  },
+
+  async savePredictionReview(
+    predictionId: string,
+    input: ReviewInput,
+    reviewer: string,
+    options: { simulateFailure?: boolean } = {},
+  ): Promise<Prediction> {
+    await delay(420);
+    if (options.simulateFailure) {
+      throw new ApiError(
+        'The review could not be saved because the workspace is offline. Your note is still here — retry when the connection is back.',
+        503,
+      );
+    }
+
+    const prediction = BASE_PREDICTIONS.find((item) => item.id === predictionId);
+    if (!prediction) throw new ApiError('This prediction no longer exists.', 404);
+
+    const note = input.note.trim();
+    if ((input.decision === 'disagree' || input.status === 'flagged') && !note) {
+      throw new ApiError(
+        'Add an interpretation note when you disagree or flag a prediction for retraining.',
+        422,
+      );
+    }
+
+    const currentReview = predictionsWithReviews().find((item) => item.id === predictionId)?.review;
+    const review: PredictionReview = {
+      decision: input.decision,
+      note,
+      status: input.status,
+      reviewedBy: reviewer,
+      reviewedAt: new Date().toISOString(),
+      previousStatus: currentReview?.status ?? 'pending',
+    };
+
+    const stored = readStoredReviews();
+    stored[predictionId] = review;
+    writeStoredReviews(stored);
+
+    return clonePrediction({ ...prediction, review });
+  },
+};
+
+// <<< TASK 5.2 — PREDICTIONS, EVALUATION & VALIDATION — END

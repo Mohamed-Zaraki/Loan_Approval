@@ -13,6 +13,8 @@ USE `loan_approval_db`;
 -- Temporarily disable foreign key checks during schema creation/refresh
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `rule_audit`;
+DROP TABLE IF EXISTS `eligibility_rules`;
 DROP TABLE IF EXISTS `loan_decisions`;
 DROP TABLE IF EXISTS `loan_applications`;
 DROP TABLE IF EXISTS `applicants`;
@@ -140,6 +142,60 @@ CREATE TABLE `loan_decisions` (
         REFERENCES `bank_managers` (`manager_id`)
         ON DELETE SET NULL
         ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------
+-- Table: eligibility_rules
+-- Represents: the ECA policy owned by the Domain Expert (Task 95+)
+-- ------------------------------------------------------------------------
+CREATE TABLE `eligibility_rules` (
+    `rule_id` INT AUTO_INCREMENT PRIMARY KEY,
+    `code` VARCHAR(64) NOT NULL UNIQUE COMMENT 'Stable identifier used by the engine and the UI',
+    `name` VARCHAR(150) NOT NULL,
+    `description` TEXT NULL,
+    `field` VARCHAR(64) NOT NULL COMMENT 'Metric the rule is evaluated against',
+    `operator` ENUM('<=', '>=', '<', '>', '=', '!=') NOT NULL,
+    `value` DECIMAL(14, 4) NOT NULL COMMENT 'Threshold, in the unit of the field',
+    `unit` VARCHAR(32) NULL,
+    `severity` ENUM('REQUIRED', 'ADVISORY') NOT NULL DEFAULT 'REQUIRED',
+    `is_active` BOOLEAN NOT NULL DEFAULT TRUE,
+    `is_system` BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Seeded rule: value editable, rule protected',
+    `created_by` INT NULL,
+    `updated_by` INT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    KEY `idx_rules_active` (`is_active`),
+    CONSTRAINT `fk_rules_created_by`
+        FOREIGN KEY (`created_by`) REFERENCES `bank_managers` (`manager_id`)
+        ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT `fk_rules_updated_by`
+        FOREIGN KEY (`updated_by`) REFERENCES `bank_managers` (`manager_id`)
+        ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------
+-- Table: rule_audit
+-- Represents: every change made to a rule, with the previous value
+-- ------------------------------------------------------------------------
+CREATE TABLE `rule_audit` (
+    `audit_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `rule_id` INT NOT NULL,
+    `action` ENUM('CREATE', 'UPDATE', 'STATUS') NOT NULL,
+    `field_changed` VARCHAR(64) NULL,
+    `old_value` VARCHAR(255) NULL,
+    `new_value` VARCHAR(255) NULL,
+    `actor_id` INT NULL,
+    `actor_name` VARCHAR(150) NULL COMMENT 'Snapshot so the trail survives account deletion',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    KEY `idx_rule_audit_rule` (`rule_id`, `created_at`),
+    CONSTRAINT `fk_rule_audit_rule`
+        FOREIGN KEY (`rule_id`) REFERENCES `eligibility_rules` (`rule_id`)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_rule_audit_actor`
+        FOREIGN KEY (`actor_id`) REFERENCES `bank_managers` (`manager_id`)
+        ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------------------

@@ -1,21 +1,37 @@
-"""REST API for the LoanFlow MySQL schema in ../sql/schema.sql."""
+"""REST API for the LoanFlow MySQL schema in ../sql/schema.sql.
+
+Authentication, roles and database helpers live in security.py and
+database.py; feature routers are mounted from routers/.
+"""
 
 import os
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
-import jwt
 import mysql.connector
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
-from pwdlib import PasswordHash
-from pwdlib.exceptions import UnknownHashError
+
+from database import connect, raise_database_error
+from security import (
+    SESSION_COOKIE,
+    SESSION_HOURS,
+    LoginIn,
+    cookie_samesite,
+    cookie_secure,
+    create_session_token,
+    current_staff,
+    password_hasher,
+    require_role,
+    staff_session,
+)
+from routers.rules import router as rules_router
 
 load_dotenv()
 
@@ -29,33 +45,16 @@ def cors_origins() -> list[str]:
     return origins or DEFAULT_CORS_ORIGINS.split(",")
 
 
-def cookie_secure() -> bool:
-    return os.getenv("COOKIE_SECURE", "false").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def cookie_samesite() -> Literal["lax", "strict", "none"]:
-    value = os.getenv("COOKIE_SAMESITE", "lax").strip().lower()
-    return value if value in {"lax", "strict", "none"} else "lax"
-
-
 app = FastAPI(title="LoanFlow API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
 
-
-def connect():
-    return mysql.connector.connect(
-        host=os.getenv("DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("DB_PORT", "3306")),
-        user=os.getenv("DB_USER", "root"),
-        password=os.getenv("DB_PASSWORD", ""),
-        database=os.getenv("DB_NAME", "loan_approval_db"),
-    )
+app.include_router(rules_router)
 
 
 MIN_APPLICANT_AGE = 18
@@ -118,115 +117,6 @@ class ApplicationIn(BaseModel):
 class DecisionIn(BaseModel):
     status: Literal["approved", "denied"]
     reason: str = Field(min_length=8)
-
-
-class LoginIn(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=1, max_length=256)
-
-
-password_hasher = PasswordHash.recommended()
-SESSION_COOKIE = "loanflow_manager_session"
-SESSION_HOURS = 8
-
-# Staff roles. An applicant is anonymous and never gets a session.
-ROLES = ("ADMIN", "DOMAIN_EXPERT", "AI_EXPERT", "DOMAIN_AI_EXPERT")
-
-ROLE_LABELS = {
-    "ADMIN": "Administrator",
-    "DOMAIN_EXPERT": "Domain Expert",
-    "AI_EXPERT": "AI Expert",
-    "DOMAIN_AI_EXPERT": "Domain AI Expert",
-}
-
-# Interface each role lands on after sign-in. The frontend maps these to routes.
-ROLE_WORKSPACES = {
-    "ADMIN": "admin",
-    "DOMAIN_EXPERT": "domain-expert",
-    "AI_EXPERT": "ai-expert",
-    "DOMAIN_AI_EXPERT": "domain-ai-expert",
-}
-
-
-def auth_secret() -> str:
-    secret = os.getenv("AUTH_SECRET_KEY", "")
-    if len(secret) < 32:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Manager authentication is not configured: set AUTH_SECRET_KEY "
-                "to at least 32 characters (see backend/.env.example)."
-            ),
-        )
-    return secret
-
-
-def staff_session(manager_id: int, email: str, name: str, role: str) -> dict:
-    return {
-        "managerId": manager_id,
-        "email": email,
-        "name": name,
-        # The role comes from the database, never from the request, so a client
-        # cannot grant itself another workspace.
-        "role": role,
-        "roleLabel": ROLE_LABELS.get(role, role),
-        "workspace": ROLE_WORKSPACES.get(role, "admin"),
-    }
-
-
-def current_staff(request: Request) -> dict:
-    token = request.cookies.get(SESSION_COOKIE)
-    if not token:
-        raise HTTPException(status_code=401, detail="Sign-in required.")
-    try:
-        claims = jwt.decode(token, auth_secret(), algorithms=["HS256"])
-        manager_id = int(claims["sub"])
-    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
-        raise HTTPException(status_code=401, detail="Session expired. Sign in again.")
-
-    connection = None
-    try:
-        connection = connect()
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT manager_id, name, email, role, is_active FROM bank_managers "
-            "WHERE manager_id=%s AND password_hash IS NOT NULL",
-            (manager_id,),
-        )
-        staff = cursor.fetchone()
-        if not staff:
-            raise HTTPException(status_code=401, detail="This account is no longer available.")
-        if not staff["is_active"]:
-            raise HTTPException(
-                status_code=401,
-                detail="This account has been deactivated. Contact an administrator.",
-            )
-        return staff_session(
-            staff["manager_id"], staff["email"], staff["name"], staff["role"] or "ADMIN"
-        )
-    except mysql.connector.Error as exc:
-        raise_database_error(exc)
-    finally:
-        if connection and connection.is_connected():
-            connection.close()
-
-
-def require_role(*allowed: str):
-    """Only the listed roles may reach the endpoint (401 when signed out, 403 otherwise)."""
-
-    def dependency(staff: dict = Depends(current_staff)) -> dict:
-        if staff["role"] not in allowed:
-            required = ", ".join(ROLE_LABELS.get(role, role) for role in allowed)
-            raise HTTPException(
-                status_code=403,
-                detail=(
-                    f"Access denied: this workspace is reserved for {required}. "
-                    f"You are signed in as {staff['roleLabel']}."
-                ),
-            )
-        return staff
-
-    return dependency
 
 
 JOINED_SELECT = """SELECT a.application_id, a.applicant_id, a.monthly_income,
@@ -311,10 +201,6 @@ def get_row_by_reference(cursor, app_ref: str):
     return row if row and reference(row) == app_ref else None
 
 
-def raise_database_error(exc: mysql.connector.Error):
-    raise HTTPException(status_code=503, detail=f"Database error: {exc.msg}")
-
-
 @app.get("/api/health")
 def health():
     try:
@@ -357,12 +243,7 @@ def login_staff(payload: LoginIn, response: Response):
             )
 
         role = staff["role"] or "ADMIN"
-        expires = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
-        token = jwt.encode(
-            {"sub": str(staff["manager_id"]), "exp": expires, "role": role},
-            auth_secret(),
-            algorithm="HS256",
-        )
+        token = create_session_token(staff["manager_id"], role)
         response.set_cookie(
             key=SESSION_COOKIE,
             value=token,

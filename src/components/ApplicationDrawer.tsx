@@ -217,6 +217,12 @@ export function ApplicationDrawer({
 
           <section className="drawer-section">
             <div className="drawer-section-head">
+              {/* ========================================================================
+                  START OF BRANCH
+                  Task-1.2-Implement-the-review-drawer-with-eligibility-scoring-proof-of-income-preview-and-the-approve-deny-decision
+                  Task 1.2 — Implement the review drawer with eligibility scoring, proof-of-income preview and the approve/deny decision
+                  User story 1 — View and Review Loan Applications
+                  ======================================================================== */}
               <h3>Proof of income</h3>
               {incomeDocument?.dataUrl && (
                 <span className="doc-ready">

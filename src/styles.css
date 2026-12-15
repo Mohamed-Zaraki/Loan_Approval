@@ -5129,3 +5129,78 @@ tr:focus-visible {
 
 /* <<< TASK 8.2 — MODEL TRAINING WORKBENCH & EVALUATION — END */
 
+/* ======================================================================
+   >>> TASK 9.2 — LOAN ELIGIBILITY RULES MANAGEMENT — START
+   ====================================================================== */
+
+.rules-list {
+  display: grid;
+  gap: 14px;
+}
+
+.rule-card {
+  padding: 20px 22px;
+  display: grid;
+  gap: 14px;
+}
+
+.rule-card.inactive {
+  opacity: 0.72;
+}
+
+.rule-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rule-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.rule-title-row h2 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.rule-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rule-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #e2e8f0);
+}
+
+.rule-meta {
+  display: grid;
+  gap: 3px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.rule-meta strong {
+  color: var(--ink);
+}
+
+.rule-edit-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #e2e8f0);
+}
+
+/* <<< TASK 9.2 — LOAN ELIGIBILITY RULES MANAGEMENT — END */
+

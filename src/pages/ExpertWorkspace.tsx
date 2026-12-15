@@ -9,6 +9,7 @@ import { canManageLoanRules } from '../auth';
 import type { ExpertSession } from '../auth';
 import { DatasetWorkbenchView } from '../components/DatasetWorkbenchView';
 import { EvaluationView } from '../components/EvaluationView';
+import { LoanRulesView } from '../components/LoanRulesView';
 import { ModelTrainingView } from '../components/ModelTrainingView';
 import { PredictionsView } from '../components/PredictionsView';
 
@@ -60,23 +61,7 @@ export function ExpertWorkspace() {
         {area === 'evaluation' && <EvaluationView session={session} />}
         {area === 'rules' &&
           (canManageLoanRules(session) ? (
-            <section className="panel empty-state expert-empty">
-              <span className="empty-icon">
-                <ShieldCheck size={24} />
-              </span>
-              <h3>Loan eligibility rules</h3>
-              <p>
-                Domain Expert identity verified ({session.email}). The rules management interface is
-                being connected next.
-              </p>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => navigate('overview')}
-              >
-                Back to overview
-              </button>
-            </section>
+            <LoanRulesView session={session} />
           ) : (
             <RulesAccessDenied
               session={session}

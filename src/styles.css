@@ -4683,3 +4683,195 @@ tr:focus-visible {
 
 /* <<< TASK 7.1 — MODEL INFORMATION & DOMAIN INTERPRETATION — END */
 
+/* ======================================================================
+   >>> TASK 7.2 — INTERPRETATION REMARKS & DOMAIN RELEVANCE — START
+   ====================================================================== */
+
+.review-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.decision-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.decision-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  cursor: pointer;
+}
+
+.decision-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.decision-option.selected.agree {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+
+.decision-option.selected.disagree {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.decision-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #f1f5f9);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.decision-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.decision-copy strong {
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.decision-copy span {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+.remark-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.remark-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.remark-chip:hover {
+  border-color: var(--brand, #4338ca);
+  color: var(--brand-strong, #3730a3);
+}
+
+.review-history {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  display: grid;
+  gap: 6px;
+}
+
+.review-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.review-history-head strong {
+  color: var(--ink);
+}
+
+.review-history p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.review-history-prev {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.meaningfulness-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.meaningfulness-badge.meaningful {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.meaningfulness-badge.needs-context {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.meaningfulness-badge.not-meaningful {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.remark-preview {
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: italic;
+}
+
+.form-error,
+.form-success {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.form-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.form-success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+@media (max-width: 560px) {
+  .decision-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* <<< TASK 7.2 — INTERPRETATION REMARKS & DOMAIN RELEVANCE — END */
+

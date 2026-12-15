@@ -1,14 +1,20 @@
 // ======================================================================
-// >>> TASK 5.2 — PREDICTIONS, EVALUATION & VALIDATION — START
+// >>> TASK 7.2 — INTERPRETATION REMARKS & DOMAIN RELEVANCE — START
 // ======================================================================
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  DOMAIN_MEANINGFULNESS_LABEL,
   expertApi,
   REVIEW_STATUS_LABEL,
 } from '../api/expertApi';
-import type { Prediction, ReviewDecision, ReviewStatus } from '../api/expertApi';
+import type {
+  DomainMeaningfulness,
+  Prediction,
+  ReviewDecision,
+  ReviewStatus,
+} from '../api/expertApi';
 import { formatDateTime } from '../utils/format';
 import { Field, SelectInput, Switch, TextArea } from './Fields';
 import { AlertTriangle, Check } from './Icons';
@@ -21,6 +27,17 @@ interface ReviewFormProps {
 }
 
 const STATUS_OPTIONS: ReviewStatus[] = ['pending', 'validated', 'flagged'];
+const MEANINGFULNESS_OPTIONS: DomainMeaningfulness[] = [
+  'meaningful',
+  'needs-context',
+  'not-meaningful',
+];
+
+const REMARK_TEMPLATES = [
+  'Debt-to-income and repayment history align with lending policy.',
+  'Borderline probability near threshold — recommend manual underwriting.',
+  'Model output conflicts with missed-payment risk policy.',
+];
 
 const DECISION_COPY: Record<ReviewDecision, { title: string; body: string }> = {
   agree: {
@@ -36,6 +53,9 @@ const DECISION_COPY: Record<ReviewDecision, { title: string; body: string }> = {
 export function ReviewForm({ prediction, reviewer, onSaved, onCancel }: ReviewFormProps) {
   const existing = prediction.review;
   const [decision, setDecision] = useState<ReviewDecision>(existing?.decision ?? 'agree');
+  const [domainMeaningfulness, setDomainMeaningfulness] = useState<DomainMeaningfulness>(
+    existing?.domainMeaningfulness ?? (existing?.decision === 'disagree' ? 'not-meaningful' : 'meaningful'),
+  );
   const [status, setStatus] = useState<ReviewStatus>(existing?.status ?? 'validated');
   const [note, setNote] = useState(existing?.note ?? '');
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -47,6 +67,7 @@ export function ReviewForm({ prediction, reviewer, onSaved, onCancel }: ReviewFo
   function chooseDecision(next: ReviewDecision) {
     setDecision(next);
     setStatus(next === 'agree' ? 'validated' : 'flagged');
+    setDomainMeaningfulness(next === 'agree' ? 'meaningful' : 'not-meaningful');
     setNoteError(null);
     setSavedMessage(null);
   }
@@ -70,7 +91,7 @@ export function ReviewForm({ prediction, reviewer, onSaved, onCancel }: ReviewFo
     try {
       const updated = await expertApi.savePredictionReview(
         prediction.id,
-        { decision, status, note: trimmed },
+        { decision, domainMeaningfulness, status, note: trimmed },
         reviewer,
         { simulateFailure },
       );
@@ -103,11 +124,16 @@ export function ReviewForm({ prediction, reviewer, onSaved, onCancel }: ReviewFo
         <div className="review-history">
           <div className="review-history-head">
             <strong>{existing.decision === 'agree' ? 'Agreed' : 'Disagreed'}</strong>
+            {existing.domainMeaningfulness && (
+              <span className={`meaningfulness-badge ${existing.domainMeaningfulness}`}>
+                {DOMAIN_MEANINGFULNESS_LABEL[existing.domainMeaningfulness]}
+              </span>
+            )}
             <span>
               {existing.reviewedBy} · {formatDateTime(existing.reviewedAt)}
             </span>
           </div>
-          <p>{existing.note || 'No interpretation note was recorded.'}</p>
+          <p>{existing.note || 'No interpretation remark was recorded.'}</p>
           <span className="review-history-prev">
             Previous status: {REVIEW_STATUS_LABEL[existing.previousStatus]}
           </span>
@@ -146,6 +172,27 @@ export function ReviewForm({ prediction, reviewer, onSaved, onCancel }: ReviewFo
         </fieldset>
 
         <Field
+          label="Domain meaningfulness"
+          htmlFor="domain-meaningfulness"
+          hint="Assess whether the model's output is meaningful and relevant in the loan approval domain."
+        >
+          <SelectInput
+            id="domain-meaningfulness"
+            value={domainMeaningfulness}
+            onChange={(event) => {
+              setDomainMeaningfulness(event.target.value as DomainMeaningfulness);
+              setSavedMessage(null);
+            }}
+          >
+            {MEANINGFULNESS_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {DOMAIN_MEANINGFULNESS_LABEL[option]}
+              </option>
+            ))}
+          </SelectInput>
+        </Field>
+
+        <Field
           label="Validation status"
           htmlFor="review-status"
           hint="Pending keeps the prediction in the review queue. Flagging asks for a retraining check."
@@ -167,15 +214,31 @@ export function ReviewForm({ prediction, reviewer, onSaved, onCancel }: ReviewFo
         </Field>
 
         <Field
-          label="Interpretation note"
+          label="Interpretation remarks"
           htmlFor="review-note"
           hint={
             decision === 'disagree' || status === 'flagged'
               ? 'Required when you disagree or flag the prediction.'
-              : 'Optional context for the next expert who opens this record.'
+              : 'Record business-domain remarks for the next expert who opens this record.'
           }
           error={noteError ?? undefined}
         >
+          <div className="remark-templates" role="group" aria-label="Quick remark templates">
+            {REMARK_TEMPLATES.map((template) => (
+              <button
+                key={template}
+                type="button"
+                className="remark-chip"
+                onClick={() => {
+                  setNote((current) => (current.trim() ? `${current.trim()} ${template}` : template));
+                  if (noteError) setNoteError(null);
+                  setSavedMessage(null);
+                }}
+              >
+                + {template}
+              </button>
+            ))}
+          </div>
           <TextArea
             id="review-note"
             value={note}
@@ -226,4 +289,4 @@ export function ReviewForm({ prediction, reviewer, onSaved, onCancel }: ReviewFo
   );
 }
 
-// <<< TASK 5.2 — PREDICTIONS, EVALUATION & VALIDATION — END
+// <<< TASK 7.2 — INTERPRETATION REMARKS & DOMAIN RELEVANCE — END

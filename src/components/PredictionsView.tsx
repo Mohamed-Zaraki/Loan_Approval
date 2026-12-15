@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CONFIDENCE_BANDS,
+  DOMAIN_MEANINGFULNESS_LABEL,
   PREDICTED_CLASS_LABEL,
   REVIEW_STATUS_LABEL,
   TRAINED_MODELS,
@@ -405,6 +406,16 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
                         <span className={`review-status ${reviewStatus}`}>
                           {REVIEW_STATUS_LABEL[reviewStatus]}
                         </span>
+                        {prediction.review?.domainMeaningfulness && (
+                          <span className="cell-sub">
+                            {DOMAIN_MEANINGFULNESS_LABEL[prediction.review.domainMeaningfulness]}
+                          </span>
+                        )}
+                        {prediction.review?.note && (
+                          <span className="cell-sub remark-preview" title={prediction.review.note}>
+                            “{prediction.review.note}”
+                          </span>
+                        )}
                       </td>
                       <td className="row-chevron">
                         <ChevronRight size={16} />

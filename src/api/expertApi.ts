@@ -26,6 +26,7 @@ export type PredictedClass = 'approved' | 'denied';
 export type ConfidenceBand = 'high' | 'medium' | 'low';
 export type ReviewDecision = 'agree' | 'disagree';
 export type ReviewStatus = 'pending' | 'validated' | 'flagged';
+export type DomainMeaningfulness = 'meaningful' | 'needs-context' | 'not-meaningful';
 export type EmploymentType =
   | 'Permanent contract'
   | 'Fixed-term contract'
@@ -49,6 +50,7 @@ export interface ScoredInput {
 
 export interface PredictionReview {
   decision: ReviewDecision;
+  domainMeaningfulness?: DomainMeaningfulness;
   note: string;
   status: ReviewStatus;
   reviewedBy: string;
@@ -94,6 +96,7 @@ export interface Prediction {
 
 export interface ReviewInput {
   decision: ReviewDecision;
+  domainMeaningfulness?: DomainMeaningfulness;
   status: ReviewStatus;
   note: string;
 }
@@ -178,6 +181,12 @@ export const REVIEW_STATUS_LABEL: Record<ReviewStatus, string> = {
   pending: 'Pending review',
   validated: 'Validated',
   flagged: 'Flagged for retraining',
+};
+
+export const DOMAIN_MEANINGFULNESS_LABEL: Record<DomainMeaningfulness, string> = {
+  meaningful: 'Meaningful & domain-relevant',
+  'needs-context': 'Needs business context',
+  'not-meaningful': 'Not meaningful in lending domain',
 };
 
 const STORAGE_KEY = 'loanflow.expert.reviews.v1';
@@ -531,6 +540,7 @@ export const expertApi = {
     const currentReview = predictionsWithReviews().find((item) => item.id === predictionId)?.review;
     const review: PredictionReview = {
       decision: input.decision,
+      domainMeaningfulness: input.domainMeaningfulness,
       note,
       status: input.status,
       reviewedBy: reviewer,

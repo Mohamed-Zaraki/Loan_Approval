@@ -1,4 +1,6 @@
 import type { ExpertSession } from '../auth';
+import { EXPERT_TRACKS, isExpertTrack } from '../expertTracks';
+import type { ExpertTrack } from '../expertTracks';
 import { ApiError } from './errors';
 
 // ======================================================================
@@ -26,20 +28,16 @@ const credentials = {
   password: import.meta.env.VITE_EXPERT_PASSWORD ?? 'expert123',
 };
 
-const profile = {
-  name: import.meta.env.VITE_EXPERT_NAME ?? 'Domain AI Expert',
-  model: {
-    name: import.meta.env.VITE_EXPERT_MODEL_NAME ?? 'loan-risk',
-    version: import.meta.env.VITE_EXPERT_MODEL_VERSION ?? 'v1.4',
-    environment: import.meta.env.VITE_EXPERT_MODEL_ENVIRONMENT ?? 'staging',
-  },
+const model = {
+  name: import.meta.env.VITE_EXPERT_MODEL_NAME ?? 'loan-risk',
+  version: import.meta.env.VITE_EXPERT_MODEL_VERSION ?? 'v1.4',
+  environment: import.meta.env.VITE_EXPERT_MODEL_ENVIRONMENT ?? 'staging',
 };
 
 /** Identity shown on the sign-in screen. The password is never exported. */
 export const expertIdentity = {
   email: credentials.email,
-  name: profile.name,
-  model: profile.model,
+  model,
 };
 
 interface StoredSession {
@@ -53,12 +51,13 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-function buildSession(): ExpertSession {
+function buildSession(track: ExpertTrack): ExpertSession {
   return {
     email: credentials.email,
-    name: profile.name,
+    name: EXPERT_TRACKS[track].displayName,
     role: 'expert',
-    model: profile.model,
+    track,
+    model,
   };
 }
 
@@ -69,6 +68,7 @@ function readStored(): StoredSession | null {
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
     if (!parsed.session || typeof parsed.expiresAt !== 'number') return null;
     if (parsed.session.role !== 'expert') return null;
+    if (!isExpertTrack(parsed.session.track ?? null)) return null;
     return { session: parsed.session, expiresAt: parsed.expiresAt };
   } catch {
     return null;
@@ -76,13 +76,13 @@ function readStored(): StoredSession | null {
 }
 
 export const expertAuth = {
-  async signIn(email: string, password: string): Promise<ExpertSession> {
+  async signIn(email: string, password: string, track: ExpertTrack): Promise<ExpertSession> {
     await delay(RESPONSE_DELAY_MS);
     if (email.trim().toLowerCase() !== credentials.email || password !== credentials.password) {
       throw new ApiError('Incorrect email or password.', 401);
     }
     const stored: StoredSession = {
-      session: buildSession(),
+      session: buildSession(track),
       expiresAt: Date.now() + SESSION_HOURS * 60 * 60 * 1000,
     };
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
@@ -97,6 +97,25 @@ export const expertAuth = {
       throw new ApiError('Expert session expired. Sign in again.', 401);
     }
     return stored.session;
+  },
+
+  /**
+   * Moves a signed-in expert to another role door without making them sign in
+   * again. The expiry is kept, so changing door cannot extend a session.
+   */
+  async setTrack(track: ExpertTrack): Promise<ExpertSession> {
+    const stored = readStored();
+    if (!stored) throw new ApiError('Sign in to open an expert workspace.', 401);
+    if (stored.expiresAt <= Date.now()) {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+      throw new ApiError('Expert session expired. Sign in again.', 401);
+    }
+    const session = buildSession(track);
+    window.sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ session, expiresAt: stored.expiresAt }),
+    );
+    return session;
   },
 
   async signOut(): Promise<void> {

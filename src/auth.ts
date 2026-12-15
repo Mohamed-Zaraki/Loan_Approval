@@ -1,5 +1,6 @@
 import { expertAuth } from './api/expertAuth';
 import { httpApi } from './api/httpApi';
+import type { ExpertTrack } from './expertTracks';
 
 export interface ManagerSession {
   email: string;
@@ -16,6 +17,7 @@ export interface ExpertSession {
   email: string;
   name: string;
   role: 'expert';
+  track: ExpertTrack;
   model: ExpertModel;
 }
 
@@ -64,8 +66,17 @@ export function getExpertSession(): Promise<ExpertSession | null> {
   return expertAuth.restore();
 }
 
-export function signInExpert(email: string, password: string): Promise<ExpertSession> {
-  return expertAuth.signIn(email, password);
+export function signInExpert(
+  email: string,
+  password: string,
+  track: ExpertTrack,
+): Promise<ExpertSession> {
+  return expertAuth.signIn(email, password, track);
+}
+
+/** Re-brands an existing session when the expert opens another role door. */
+export function setExpertTrack(track: ExpertTrack): Promise<ExpertSession> {
+  return expertAuth.setTrack(track);
 }
 
 export async function signOutExpert(): Promise<void> {

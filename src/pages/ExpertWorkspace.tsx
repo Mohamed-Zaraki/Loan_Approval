@@ -5,6 +5,7 @@ import { ExpertHeader } from '../components/ExpertHeader';
 import { AREA_PATHS, WorkspaceNav } from '../components/WorkspaceNav';
 import type { WorkspaceArea } from '../components/WorkspaceNav';
 import { ArrowRight, ShieldCheck, Sparkles, TrendUp } from '../components/Icons';
+import { EXPERT_TRACKS, trackQuery } from '../expertTracks';
 import type { ExpertSession } from '../auth';
 
 function areaFromPath(): WorkspaceArea {
@@ -26,8 +27,9 @@ export function ExpertWorkspace() {
 
   function navigate(next: WorkspaceArea) {
     setArea(next);
-    if (window.location.pathname !== AREA_PATHS[next]) {
-      window.history.pushState(null, '', AREA_PATHS[next]);
+    const url = `${AREA_PATHS[next]}${trackQuery(session.track)}`;
+    if (`${window.location.pathname}${window.location.search}` !== url) {
+      window.history.pushState(null, '', url);
     }
     window.scrollTo({ top: 0 });
   }
@@ -41,7 +43,7 @@ export function ExpertWorkspace() {
           void signOut();
         }}
       />
-      <WorkspaceNav active={area} onNavigate={navigate} />
+      <WorkspaceNav active={area} track={session.track} onNavigate={navigate} />
 
       <main className="container expert-main">
         {area === 'overview' && <OverviewPanel session={session} onNavigate={navigate} />}
@@ -74,17 +76,18 @@ function OverviewPanel({
   onNavigate: (area: WorkspaceArea) => void;
 }) {
   const { model } = session;
+  const definition = EXPERT_TRACKS[session.track];
 
   return (
     <section className="expert-overview">
       <div className="panel expert-hero">
-        <span className="eyebrow">Model under review</span>
+        <span className="eyebrow">{definition.role} · model under review</span>
         <h1>
           {model.name} <span className="expert-version">{model.version}</span>
         </h1>
         <p className="expert-lede">
-          Signed in as {session.name}. You are reviewing the model that scores loan applications in
-          the {model.environment} environment. Open an area to inspect its evidence.
+          Signed in as {session.name}. {definition.summary} You are reviewing the model in the{' '}
+          {model.environment} environment — open an area to inspect its evidence.
         </p>
 
         <dl className="expert-facts">

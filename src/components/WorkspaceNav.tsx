@@ -1,4 +1,6 @@
 import type { ComponentType } from 'react';
+import { trackQuery } from '../expertTracks';
+import type { ExpertTrack } from '../expertTracks';
 import { ShieldCheck, Sparkles, TrendUp } from './Icons';
 
 export type WorkspaceArea = 'overview' | 'predictions' | 'evaluation';
@@ -23,17 +25,18 @@ const AREAS: AreaDefinition[] = [
 
 interface WorkspaceNavProps {
   active: WorkspaceArea;
+  track: ExpertTrack;
   onNavigate: (area: WorkspaceArea) => void;
 }
 
-export function WorkspaceNav({ active, onNavigate }: WorkspaceNavProps) {
+export function WorkspaceNav({ active, track, onNavigate }: WorkspaceNavProps) {
   return (
     <nav className="workspace-nav" aria-label="Expert workspace areas">
       <div className="container workspace-nav-inner">
         {AREAS.map(({ id, label, icon: Icon }) => (
           <a
             key={id}
-            href={AREA_PATHS[id]}
+            href={`${AREA_PATHS[id]}${trackQuery(track)}`}
             className={`workspace-nav-link ${active === id ? 'active' : ''}`}
             aria-current={active === id ? 'page' : undefined}
             onClick={(event) => {

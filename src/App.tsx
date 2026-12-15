@@ -72,10 +72,10 @@ export default function App() {
     };
   }, []);
 
-  function navigate(next: View) {
+  function navigate(next: View, path: string = PATHS[next]) {
     setView(next);
-    if (window.location.pathname !== PATHS[next]) {
-      window.history.pushState(null, '', PATHS[next]);
+    if (`${window.location.pathname}${window.location.search}` !== path) {
+      window.history.pushState(null, '', path);
     }
     window.scrollTo({ top: 0 });
   }

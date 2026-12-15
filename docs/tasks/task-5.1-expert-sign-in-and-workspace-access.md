@@ -21,9 +21,10 @@ evidence areas.
 - `src/api/expertAuth.ts` — frontend session adapter (sign in, restore, sign out, expiry).
 - `src/api/errors.ts` — `ApiError` with the HTTP status, used for the 401 flow.
 - `src/auth.ts` — expert session types, validation and helpers.
+- `src/expertTracks.ts` — the three expert doors (Domain_EXPERT, AI-EXPERT, D_EXPERT+AI), their labels and the `?track=` helpers.
 - `src/App.tsx` — `/expert/login` and `/expert` route wiring.
-- `src/pages/LandingPage.tsx` — link to the expert workspace.
-- `src/styles.css` — workspace and sign-in styles, desktop and mobile.
+- `src/pages/LandingPage.tsx` — five landing doors: Domain_EXPERT, USER, IT-ADMIN, AI-EXPERT, D_EXPERT+AI.
+- `src/styles.css` — workspace, sign-in and role-picker styles, desktop and mobile.
 
 > **Frontend-only for now.** The backend has no expert endpoint yet, so
 > `src/api/expertAuth.ts` signs the expert in locally and keeps the session in
@@ -55,6 +56,10 @@ evidence areas.
 - Navigation exposes **Overview**, **Predictions** and **Evaluation**, with the active area
   reflected in the URL; the layout is a single column on small screens and a header-plus-content
   grid on desktop, and the content area has explicit loading, empty and error states.
+- The landing page exposes five role doors: **Domain_EXPERT**, **USER**, **IT-ADMIN**,
+  **AI-EXPERT** and **D_EXPERT+AI**. USER opens `/client`, IT-ADMIN opens `/manager`, and the three
+  expert doors open the same workspace with `?track=domain|ai|hybrid`; the chosen role is carried
+  through sign-in, the header and every workspace link.
 
 ## Acceptance criteria
 

@@ -4,6 +4,8 @@ import { ApiError } from '../api/errors';
 import { expertIdentity } from '../api/expertAuth';
 import { signInExpert, validateExpertLogin } from '../auth';
 import type { ExpertLoginErrors, ExpertSession } from '../auth';
+import { EXPERT_TRACKS } from '../expertTracks';
+import type { ExpertTrack } from '../expertTracks';
 import { Field, TextInput } from '../components/Fields';
 import {
   AlertTriangle,
@@ -18,11 +20,12 @@ import {
 import { initials } from '../utils/format';
 
 interface ExpertLoginPageProps {
+  track: ExpertTrack;
   onSignIn: (session: ExpertSession) => void;
   notice?: string | null;
 }
 
-export function ExpertLoginPage({ onSignIn, notice }: ExpertLoginPageProps) {
+export function ExpertLoginPage({ track, onSignIn, notice }: ExpertLoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,6 +34,7 @@ export function ExpertLoginPage({ onSignIn, notice }: ExpertLoginPageProps) {
   const [submitting, setSubmitting] = useState(false);
 
   const { model } = expertIdentity;
+  const definition = EXPERT_TRACKS[track];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,7 +55,7 @@ export function ExpertLoginPage({ onSignIn, notice }: ExpertLoginPageProps) {
     setSubmitting(true);
 
     try {
-      const session = await signInExpert(email, password);
+      const session = await signInExpert(email, password, track);
       onSignIn(session);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -68,25 +72,20 @@ export function ExpertLoginPage({ onSignIn, notice }: ExpertLoginPageProps) {
       <div className="container login-grid">
         <aside className="login-aside">
           <span className="login-aside-kicker">
-            <Sparkles size={15} /> Domain AI expert access
+            <Sparkles size={15} /> {definition.accessLabel}
           </span>
-          <h2>
-            Trust the model only
-            <br />
-            after you have checked it.
-          </h2>
+          <h2>{definition.headline}</h2>
           <p>
-            Your workspace holds the predictions and the evaluation evidence for the model that
-            scores loan applications. Sign in to review, interpret and validate the results.
+            {definition.summary} Sign in to review, interpret and validate the results for the model
+            that scores loan applications.
           </p>
 
           <ul className="login-points">
-            <li>
-              <Check size={14} /> Predictions and evaluation in one place
-            </li>
-            <li>
-              <Check size={14} /> Every interpretation recorded with a decision
-            </li>
+            {definition.focus.map((point) => (
+              <li key={point}>
+                <Check size={14} /> {point}
+              </li>
+            ))}
             <li>
               <Check size={14} /> Expert-only access, separate from client and manager accounts
             </li>
@@ -119,9 +118,9 @@ export function ExpertLoginPage({ onSignIn, notice }: ExpertLoginPageProps) {
         </aside>
 
         <section className="panel login-card">
-          <span className="eyebrow">Expert workspace</span>
+          <span className="eyebrow">{definition.role} workspace</span>
           <h1>Sign in</h1>
-          <p className="login-sub">Review, interpret and validate the model that scores loans.</p>
+          <p className="login-sub">{definition.summary}</p>
 
           {notice && (
             <div className="notice-box" role="status">

@@ -32,6 +32,9 @@ from security import (
     staff_session,
 )
 from routers.rules import router as rules_router
+from routers.datasets import router as datasets_router
+from routers.models import router as models_router
+from rules_engine import age_from_date_of_birth, evaluate_row
 
 load_dotenv()
 
@@ -55,19 +58,12 @@ app.add_middleware(
 )
 
 app.include_router(rules_router)
+app.include_router(datasets_router)
+app.include_router(models_router)
 
 
 MIN_APPLICANT_AGE = 18
 MAX_APPLICANT_AGE = 120
-
-
-def age_from_date_of_birth(date_of_birth: date, today: date | None = None) -> int:
-    """Whole years between a birth date and today."""
-    reference = today or date.today()
-    years = reference.year - date_of_birth.year
-    if (reference.month, reference.day) < (date_of_birth.month, date_of_birth.day):
-        years -= 1
-    return years
 
 
 class ApplicantIn(BaseModel):
@@ -117,6 +113,9 @@ class ApplicationIn(BaseModel):
 class DecisionIn(BaseModel):
     status: Literal["approved", "denied"]
     reason: str = Field(min_length=8)
+    # A manager may approve despite a failed required rule, but the override is
+    # recorded in the decision reason.
+    override: bool = False
 
 
 JOINED_SELECT = """SELECT a.application_id, a.applicant_id, a.monthly_income,
@@ -311,6 +310,29 @@ def get_application(application_id: str):
             connection.close()
 
 
+@app.post("/api/applications/{application_id}/evaluate")
+def evaluate_application(
+    application_id: str,
+    staff: dict = Depends(require_role("ADMIN", "DOMAIN_EXPERT")),
+):
+    """Run the active eligibility rules against one application (read-only)."""
+    connection = None
+    try:
+        connection = connect()
+        cursor = connection.cursor(dictionary=True)
+        row = get_row_by_reference(cursor, application_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Application not found.")
+        return {"applicationId": application_id, "evaluation": evaluate_row(cursor, row)}
+    except HTTPException:
+        raise
+    except mysql.connector.Error as exc:
+        raise_database_error(exc)
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
 @app.post("/api/applications", status_code=201)
 def create_application(payload: ApplicationIn):
     connection = None
@@ -414,19 +436,46 @@ def decide_application(
 
         manager_id = staff["managerId"]
 
+        # Evaluate the active policy before recording the decision. A failed
+        # required rule blocks an approval unless the manager explicitly
+        # overrides it, and the snapshot is kept with the decision.
+        cursor.execute(JOINED_SELECT + " WHERE a.application_id=%s", (numeric_id,))
+        application_row = cursor.fetchone()
+        evaluation = evaluate_row(cursor, application_row) if application_row else None
+        failed_required = evaluation["requiredFailures"] if evaluation else []
+
+        if payload.status == "approved" and failed_required and not payload.override:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Required eligibility rules are not met: "
+                    + ", ".join(failed_required)
+                    + ". Provide an override reason to approve anyway."
+                ),
+            )
+
+        reason = payload.reason
+        if evaluation:
+            failures = failed_required + evaluation["advisoryFailures"]
+            summary = f"Rules {evaluation['passedRules']}/{evaluation['activeRules']} passed"
+            if failures:
+                summary += f"; failed: {', '.join(failures)}"
+            label = "Rules override" if payload.status == "approved" and failed_required else "Rules"
+            reason = f"{payload.reason}\n\n[{label}] {summary}"
+
         db_status = "APPROVED" if payload.status == "approved" else "REJECTED"
         if decision:
             cursor.execute(
                 """UPDATE loan_decisions SET status=%s, reason=%s, decision_date=NOW(),
                    decided_by_manager_id=%s WHERE decision_id=%s""",
-                (db_status, payload.reason, manager_id, decision["decision_id"]),
+                (db_status, reason, manager_id, decision["decision_id"]),
             )
         else:
             cursor.execute(
                 """INSERT INTO loan_decisions
                    (application_id, status, reason, decided_by_manager_id)
                    VALUES (%s,%s,%s,%s)""",
-                (numeric_id, db_status, payload.reason, manager_id),
+                (numeric_id, db_status, reason, manager_id),
             )
         cursor.execute(
             "UPDATE loan_applications SET reviewed_by_manager_id=%s WHERE application_id=%s",

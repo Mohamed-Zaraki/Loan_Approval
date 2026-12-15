@@ -20,6 +20,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 from database import connect, raise_database_error
+from dataset_io import load_frame
 from security import require_role
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
@@ -391,15 +392,6 @@ def numeric_summary(frame: pd.DataFrame) -> dict:
             "max": _stat(stats, "max"),
         }
     return summary
-
-
-def load_frame(path: Path, delimiter: str, encoding: str) -> pd.DataFrame:
-    read_encoding = "utf-8-sig" if encoding in ("utf-8", "utf-8-sig") else encoding
-    frame = pd.read_csv(path, sep=delimiter, encoding=read_encoding, low_memory=False)
-    frame.columns = [str(column).lstrip("\ufeff") for column in frame.columns]
-    if frame.empty:
-        raise ValueError("The dataset has no rows.")
-    return frame
 
 
 def build_inspection(path: Path, delimiter: str, encoding: str) -> dict:

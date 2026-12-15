@@ -29,7 +29,7 @@ backend/.env
 # --- uploaded datasets and trained models --------------------------------
 # Uploaded CSVs and model artifacts are generated locally, never committed.
 backend/uploads/
-backend/models/
+backend/models_store/
 
 # --- editor and OS noise -------------------------------------------------
 *.local

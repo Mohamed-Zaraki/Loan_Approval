@@ -32,6 +32,8 @@ from security import (
     staff_session,
 )
 from routers.rules import router as rules_router
+from routers.datasets import router as datasets_router
+from routers.models import router as models_router
 from rules_engine import age_from_date_of_birth, evaluate_row
 
 load_dotenv()
@@ -56,6 +58,8 @@ app.add_middleware(
 )
 
 app.include_router(rules_router)
+app.include_router(datasets_router)
+app.include_router(models_router)
 
 
 MIN_APPLICANT_AGE = 18

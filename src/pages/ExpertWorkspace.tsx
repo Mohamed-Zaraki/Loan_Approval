@@ -3,8 +3,9 @@ import { useExpertSession } from '../components/ExpertSessionContext';
 import { ExpertHeader } from '../components/ExpertHeader';
 import { AREA_PATHS, WorkspaceNav } from '../components/WorkspaceNav';
 import type { WorkspaceArea } from '../components/WorkspaceNav';
-import { ArrowRight, FileText, ShieldCheck, Sparkles, TrendUp } from '../components/Icons';
+import { ArrowRight, FileText, Lock, ShieldCheck, Sparkles, TrendUp } from '../components/Icons';
 import { EXPERT_TRACKS, trackQuery } from '../expertTracks';
+import { canManageLoanRules } from '../auth';
 import type { ExpertSession } from '../auth';
 import { DatasetWorkbenchView } from '../components/DatasetWorkbenchView';
 import { EvaluationView } from '../components/EvaluationView';
@@ -17,6 +18,7 @@ function areaFromPath(): WorkspaceArea {
   if (path === AREA_PATHS.training) return 'training';
   if (path === AREA_PATHS.predictions) return 'predictions';
   if (path === AREA_PATHS.evaluation) return 'evaluation';
+  if (path === AREA_PATHS.rules) return 'rules';
   return 'overview';
 }
 
@@ -56,6 +58,34 @@ export function ExpertWorkspace() {
         {area === 'training' && <ModelTrainingView />}
         {area === 'predictions' && <PredictionsView session={session} />}
         {area === 'evaluation' && <EvaluationView session={session} />}
+        {area === 'rules' &&
+          (canManageLoanRules(session) ? (
+            <section className="panel empty-state expert-empty">
+              <span className="empty-icon">
+                <ShieldCheck size={24} />
+              </span>
+              <h3>Loan eligibility rules</h3>
+              <p>
+                Domain Expert identity verified ({session.email}). The rules management interface is
+                being connected next.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => navigate('overview')}
+              >
+                Back to overview
+              </button>
+            </section>
+          ) : (
+            <RulesAccessDenied
+              session={session}
+              onBack={() => navigate('overview')}
+              onSignOut={() => {
+                void signOut();
+              }}
+            />
+          ))}
       </main>
     </div>
   );
@@ -157,6 +187,24 @@ function OverviewPanel({
             Open evaluation <ArrowRight size={15} />
           </span>
         </button>
+
+        <button type="button" className="expert-card" onClick={() => onNavigate('rules')}>
+          <span className="expert-card-icon">
+            <Lock size={20} />
+          </span>
+          <span className="expert-card-kicker">
+            {canManageLoanRules(session) ? 'Domain policy' : 'Domain Expert only'}
+          </span>
+          <h2>Eligibility Rules</h2>
+          <p>
+            Manage LoanFlow lending thresholds, severity levels, and policy rules in a protected
+            workspace.
+          </p>
+          <span className="expert-card-action">
+            {canManageLoanRules(session) ? 'Manage rules' : 'View access policy'}{' '}
+            <ArrowRight size={15} />
+          </span>
+        </button>
       </div>
 
       <div className="expert-note">
@@ -165,6 +213,38 @@ function OverviewPanel({
           This workspace is evidence-only: it never edits an application and never records a lending
           decision.
         </span>
+      </div>
+    </section>
+  );
+}
+
+function RulesAccessDenied({
+  session,
+  onBack,
+  onSignOut,
+}: {
+  session: ExpertSession;
+  onBack: () => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <section className="panel empty-state expert-empty" role="alert">
+      <span className="empty-icon">
+        <Lock size={24} />
+      </span>
+      <h3>Access restricted — Domain Expert credentials required</h3>
+      <p>
+        Your current session ({EXPERT_TRACKS[session.track].role}) is not authorized to manage loan
+        eligibility rules. Sign in through the Domain Expert door to access the rules management
+        interface.
+      </p>
+      <div className="review-actions">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
+          Back to overview
+        </button>
+        <button type="button" className="btn btn-primary btn-sm" onClick={onSignOut}>
+          Sign out & switch role
+        </button>
       </div>
     </section>
   );

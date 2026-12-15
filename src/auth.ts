@@ -82,3 +82,19 @@ export function setExpertTrack(track: ExpertTrack): Promise<ExpertSession> {
 export async function signOutExpert(): Promise<void> {
   await expertAuth.signOut();
 }
+
+// ======================================================================
+// >>> TASK 9.1 — DOMAIN EXPERT RULES ACCESS GUARD — START
+// ======================================================================
+
+/**
+ * Only Domain Experts (`domain`) and Domain + AI Experts (`hybrid`) are
+ * authorized to manage loan eligibility rules. Pure `ai` track sessions are
+ * refused access to the rules management interface.
+ */
+export function canManageLoanRules(session: ExpertSession | null | undefined): boolean {
+  if (!session || session.role !== 'expert') return false;
+  return session.track === 'domain' || session.track === 'hybrid';
+}
+
+// <<< TASK 9.1 — DOMAIN EXPERT RULES ACCESS GUARD — END

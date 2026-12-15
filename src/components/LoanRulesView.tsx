@@ -9,6 +9,7 @@ import type { LoanEligibilityRule, RuleCategory, RuleSeverity } from '../api/rul
 import { canManageLoanRules } from '../auth';
 import type { ExpertSession } from '../auth';
 import { formatDateTime } from '../utils/format';
+import { summarizeRuleCondition } from '../utils/ruleConditionSummary';
 import { Field, SelectInput, Switch, TextInput } from './Fields';
 import { AlertTriangle, Check, Lock, Search, ShieldCheck } from './Icons';
 import { Toast, useToast } from './Toast';
@@ -332,12 +333,17 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
         <div className="rules-list">
           {filtered.map((rule) => {
             const isEditing = editingId === rule.id;
+            const condition = summarizeRuleCondition(rule);
             return (
               <article key={rule.id} className={`panel rule-card ${rule.active ? '' : 'inactive'}`}>
                 <div className="rule-card-head">
                   <div>
                     <div className="rule-title-row">
                       <span className="model-version-tag">{rule.code}</span>
+                      <span className="pill">{RULE_CATEGORY_LABEL[rule.category]}</span>
+                      {condition.isModified && (
+                        <span className="rule-modified-tag">Modified</span>
+                      )}
                       <h2>{rule.name}</h2>
                     </div>
                     <p className="workbench-desc">{rule.description}</p>
@@ -354,6 +360,14 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
                       {rule.active ? 'Active' : 'Disabled'}
                     </span>
                   </div>
+                </div>
+
+                <div className="rule-condition-box">
+                  <div className="rule-condition-top">
+                    <code className="rule-formula">{condition.formula}</code>
+                    <span className="cell-muted">{condition.baselineText}</span>
+                  </div>
+                  <p className="rule-effect">{condition.evaluationEffect}</p>
                 </div>
 
                 {isEditing ? (

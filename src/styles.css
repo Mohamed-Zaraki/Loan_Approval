@@ -5204,3 +5204,51 @@ tr:focus-visible {
 
 /* <<< TASK 9.2 — LOAN ELIGIBILITY RULES MANAGEMENT — END */
 
+/* ======================================================================
+   >>> TASK 10.2 — RULE CONDITION INSPECTOR & EVALUATION CONTEXT — START
+   ====================================================================== */
+
+.rule-condition-box {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  display: grid;
+  gap: 4px;
+}
+
+.rule-condition-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rule-formula {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.rule-effect {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.rule-modified-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* <<< TASK 10.2 — RULE CONDITION INSPECTOR & EVALUATION CONTEXT — END */
+

@@ -8,11 +8,14 @@ back directly; the row keeps only the metadata and the parsing result.
 
 import csv
 import io
+import json
 import os
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 import mysql.connector
+import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 from database import connect, raise_database_error
@@ -53,8 +56,8 @@ TARGET_ALIASES = (
 
 DATASET_SELECT = """SELECT d.dataset_id, d.name, d.original_filename, d.stored_filename,
  d.size_bytes, d.row_count, d.column_count, d.delimiter, d.encoding,
- d.target_column, d.status, d.error_message, d.created_at, d.updated_at,
- d.uploaded_by, m.name AS uploaded_by_name
+ d.target_column, d.status, d.error_message, d.inspection, d.eda,
+ d.created_at, d.updated_at, d.uploaded_by, m.name AS uploaded_by_name
  FROM datasets d
  LEFT JOIN bank_managers m ON m.manager_id = d.uploaded_by"""
 
@@ -340,6 +343,161 @@ def delete_dataset(dataset_id: int, staff: dict = Depends(require_role(*DATASET_
             # The row is gone; a locked file must not turn the delete into a 500.
             pass
         return Response(status_code=204)
+    except HTTPException:
+        if connection:
+            connection.rollback()
+        raise
+    except mysql.connector.Error as exc:
+        if connection:
+            connection.rollback()
+        raise_database_error(exc)
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+def dtype_label(series: pd.Series) -> str:
+    if pd.api.types.is_bool_dtype(series):
+        return "boolean"
+    if pd.api.types.is_integer_dtype(series):
+        return "integer"
+    if pd.api.types.is_float_dtype(series):
+        return "number"
+    if pd.api.types.is_datetime64_any_dtype(series):
+        return "datetime"
+    return "string"
+
+
+def _stat(stats: dict, key: str) -> float | None:
+    value = stats.get(key)
+    if value is None or pd.isna(value):
+        return None
+    return round(float(value), 4)
+
+
+def numeric_summary(frame: pd.DataFrame) -> dict:
+    summary = {}
+    for name in frame.select_dtypes(include="number").columns:
+        stats = frame[name].dropna().describe()
+        summary[str(name)] = {
+            "count": int(stats.get("count", 0)),
+            "mean": _stat(stats, "mean"),
+            "std": _stat(stats, "std"),
+            "min": _stat(stats, "min"),
+            "q25": _stat(stats, "25%"),
+            "median": _stat(stats, "50%"),
+            "q75": _stat(stats, "75%"),
+            "max": _stat(stats, "max"),
+        }
+    return summary
+
+
+def build_inspection(path: Path, delimiter: str, encoding: str) -> dict:
+    """Read the CSV with pandas and produce the JSON payload the UI charts."""
+    read_encoding = "utf-8-sig" if encoding in ("utf-8", "utf-8-sig") else encoding
+    frame = pd.read_csv(path, sep=delimiter, encoding=read_encoding, low_memory=False)
+    frame.columns = [str(column).lstrip("\ufeff") for column in frame.columns]
+    rows, columns = frame.shape
+    if rows == 0:
+        raise ValueError("The dataset has no rows.")
+
+    column_details = []
+    for name in frame.columns:
+        series = frame[name]
+        nulls = int(series.isna().sum())
+        column_details.append(
+            {
+                "name": str(name),
+                "dtype": dtype_label(series),
+                "nullCount": nulls,
+                "nullPercent": round(100 * nulls / rows, 2) if rows else 0.0,
+                "uniqueCount": int(series.nunique(dropna=True)),
+            }
+        )
+
+    return {
+        "rowCount": rows,
+        "columnCount": columns,
+        "duplicateRows": int(frame.duplicated().sum()),
+        "columns": column_details,
+        "preview": json.loads(
+            frame.head(20).to_json(orient="records", date_format="iso")
+        ),
+        "numericSummary": numeric_summary(frame),
+    }
+
+
+def mark_inspection_failed(cursor, connection, dataset_id: int, message: str) -> None:
+    cursor.execute(
+        "UPDATE datasets SET status='FAILED', error_message=%s, inspection=NULL "
+        "WHERE dataset_id=%s",
+        (message[:500], dataset_id),
+    )
+    connection.commit()
+
+
+@router.get("/{dataset_id}")
+def inspect_dataset(dataset_id: int, staff: dict = Depends(require_role(*DATASET_ROLES))):
+    """Shape, columns, preview, missing values, duplicates and numeric stats.
+
+    The first call parses the file with pandas and stores the result in the
+    ``inspection`` JSON column, so later views do not re-read it.
+    """
+    connection = None
+    try:
+        connection = connect()
+        cursor = connection.cursor(dictionary=True)
+        row = fetch_dataset(cursor, dataset_id)
+
+        cached = row["inspection"]
+        if row["status"] == "INSPECTED" and cached:
+            payload = cached if isinstance(cached, dict) else json.loads(cached)
+            payload["cached"] = True
+            return {"dataset": payload}
+
+        path = storage_dir() / row["stored_filename"]
+        if not path.exists():
+            mark_inspection_failed(cursor, connection, dataset_id, "The stored file is missing.")
+            raise HTTPException(
+                status_code=410,
+                detail="The dataset file is no longer available. Upload it again.",
+            )
+
+        try:
+            payload = build_inspection(path, row["delimiter"], row["encoding"])
+        except Exception as exc:  # pandas raises several parser exception types
+            message = (str(exc) or exc.__class__.__name__)[:480]
+            mark_inspection_failed(cursor, connection, dataset_id, message)
+            raise HTTPException(
+                status_code=422,
+                detail=f"Could not inspect the dataset: {message}",
+            )
+
+        payload.update(
+            {
+                "datasetId": row["dataset_id"],
+                "name": row["name"],
+                "targetColumn": row["target_column"],
+                "delimiter": row["delimiter"],
+                "encoding": row["encoding"],
+                "generatedAt": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        cursor.execute(
+            """UPDATE datasets
+               SET inspection=%s, status='INSPECTED', error_message=NULL,
+                   row_count=%s, column_count=%s
+               WHERE dataset_id=%s""",
+            (
+                json.dumps(payload),
+                payload["rowCount"],
+                payload["columnCount"],
+                dataset_id,
+            ),
+        )
+        connection.commit()
+        payload["cached"] = False
+        return {"dataset": payload}
     except HTTPException:
         if connection:
             connection.rollback()

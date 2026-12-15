@@ -4,29 +4,33 @@ import { getManagerSession, signOutManager } from './auth';
 import { PublicHeader } from './components/PublicHeader';
 import { ClientHeader } from './components/ClientHeader';
 import { ManagerHeader } from './components/ManagerHeader';
+import { ExpertRoute } from './components/ExpertRoute';
 import { LandingPage } from './pages/LandingPage';
 import { ClientPage } from './pages/ClientPage';
 import { AdminPage } from './pages/AdminPage';
 import { ManagerLoginPage } from './pages/ManagerLoginPage';
 
-export type View = 'landing' | 'client' | 'manager';
+export type View = 'landing' | 'client' | 'manager' | 'expert';
 
 const PATHS: Record<View, string> = {
   landing: '/',
   client: '/client',
   manager: '/manager',
+  expert: '/expert',
 };
 
 const TITLES: Record<View, string> = {
   landing: 'LoanFlow — Loan approval platform',
   client: 'Apply for a loan · LoanFlow',
   manager: 'Manager console · LoanFlow',
+  expert: 'Expert workspace · LoanFlow',
 };
 
 function viewFromPath(): View {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/client') return 'client';
   if (path === '/manager' || path === '/admin') return 'manager';
+  if (path === '/expert' || path.startsWith('/expert/')) return 'expert';
   return 'landing';
 }
 
@@ -68,10 +72,10 @@ export default function App() {
     };
   }, []);
 
-  function navigate(next: View) {
+  function navigate(next: View, path: string = PATHS[next]) {
     setView(next);
-    if (window.location.pathname !== PATHS[next]) {
-      window.history.pushState(null, '', PATHS[next]);
+    if (`${window.location.pathname}${window.location.search}` !== path) {
+      window.history.pushState(null, '', path);
     }
     window.scrollTo({ top: 0 });
   }
@@ -111,6 +115,8 @@ export default function App() {
             <ClientPage />
           </>
         )}
+
+        {view === 'expert' && <ExpertRoute />}
 
         {view === 'manager' && (
           <>

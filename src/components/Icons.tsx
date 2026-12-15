@@ -214,6 +214,33 @@ export function ChevronRight(props: IconProps) {
   );
 }
 
+export function Cpu(props: IconProps) {
+  return (
+    <svg {...iconProps(props)}>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+      <rect x="9.5" y="9.5" width="5" height="5" rx="1" />
+      <path d="M9 3v3" />
+      <path d="M15 3v3" />
+      <path d="M9 18v3" />
+      <path d="M15 18v3" />
+      <path d="M3 9h3" />
+      <path d="M3 15h3" />
+      <path d="M18 9h3" />
+      <path d="M18 15h3" />
+    </svg>
+  );
+}
+
+export function Layers(props: IconProps) {
+  return (
+    <svg {...iconProps(props)}>
+      <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+      <path d="m3 12.5 9 5 9-5" />
+      <path d="m3 17 9 5 9-5" />
+    </svg>
+  );
+}
+
 export function TrendUp(props: IconProps) {
   return (
     <svg {...iconProps(props)}>

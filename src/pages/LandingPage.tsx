@@ -1,7 +1,73 @@
+import type { ComponentType } from 'react';
 import type { View } from '../App';
-import { ArrowRight, Check, FileText, ShieldCheck, User, Wallet } from '../components/Icons';
+import {
+  ArrowRight,
+  Briefcase,
+  Check,
+  Cpu,
+  FileText,
+  Layers,
+  ShieldCheck,
+  User,
+  Wallet,
+} from '../components/Icons';
 
-export function LandingPage({ onNavigate }: { onNavigate: (view: View) => void }) {
+interface WorkspaceLink {
+  /** Literal door label used across the platform. */
+  code: string;
+  hint: string;
+  tone: 'indigo' | 'teal' | 'amber' | 'violet' | 'blue';
+  icon: ComponentType<{ size?: number }>;
+  view: View;
+  path?: string;
+}
+
+const WORKSPACES: WorkspaceLink[] = [
+  {
+    code: 'Domain_EXPERT',
+    hint: 'Judge predictions against lending policy',
+    tone: 'indigo',
+    icon: Briefcase,
+    view: 'expert',
+    path: '/expert?track=domain',
+  },
+  {
+    code: 'USER',
+    hint: 'Apply for a loan and track the decision',
+    tone: 'teal',
+    icon: User,
+    view: 'client',
+  },
+  {
+    code: 'IT-ADMIN',
+    hint: 'Manage the application queue and decisions',
+    tone: 'amber',
+    icon: ShieldCheck,
+    view: 'manager',
+  },
+  {
+    code: 'AI-EXPERT',
+    hint: 'Review model metrics and failure cases',
+    tone: 'violet',
+    icon: Cpu,
+    view: 'expert',
+    path: '/expert?track=ai',
+  },
+  {
+    code: 'D_EXPERT+AI',
+    hint: 'Business judgement and model evidence together',
+    tone: 'blue',
+    icon: Layers,
+    view: 'expert',
+    path: '/expert?track=hybrid',
+  },
+];
+
+export function LandingPage({
+  onNavigate,
+}: {
+  onNavigate: (view: View, path?: string) => void;
+}) {
   return (
     <main className="landing">
       <section className="hero">
@@ -39,30 +105,34 @@ export function LandingPage({ onNavigate }: { onNavigate: (view: View) => void }
             </div>
           </div>
 
-          <div className="role-cards">
-            <button
-              type="button"
-              className="role-card role-client"
-              onClick={() => onNavigate('client')}
-            >
-              <span className="role-top">
-                <span className="role-icon">
-                  <User size={22} />
-                </span>
-              </span>
-              <span className="role-kicker">For applicants</span>
-              <h2>Client portal</h2>
-              <p>
-                Complete your profile, request an amount and duration, and follow your
-                application from submission to decision.
-              </p>
-              <span className="role-action">
-                Start an application
-                <span className="role-arrow">
-                  <ArrowRight size={15} />
-                </span>
-              </span>
-            </button>
+          <div className="role-picker">
+            <div className="role-picker-head">
+              <span className="role-kicker">Choose your workspace</span>
+              <h2>Five doors, one platform.</h2>
+              <p>Every role signs in to the view built for it.</p>
+            </div>
+
+            <div className="role-cards">
+              {WORKSPACES.map(({ code, hint, tone, icon: Icon, view, path }) => (
+                <button
+                  key={code}
+                  type="button"
+                  className="role-card"
+                  onClick={() => onNavigate(view, path)}
+                >
+                  <span className={`role-icon tone-${tone}`}>
+                    <Icon size={19} />
+                  </span>
+                  <span className="role-body">
+                    <span className="role-code">{code}</span>
+                    <span className="role-name">{hint}</span>
+                  </span>
+                  <span className="role-arrow">
+                    <ArrowRight size={15} />
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -101,7 +171,16 @@ export function LandingPage({ onNavigate }: { onNavigate: (view: View) => void }
         <span>
           <span className="brand-dot" /> LoanFlow — loan origination platform
         </span>
-        <span>Every decision recorded with a reason and timestamp</span>
+        <span className="landing-foot-links">
+          <span>Every decision recorded with a reason and timestamp</span>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => onNavigate('expert', '/expert?track=hybrid')}
+          >
+            AI expert workspace
+          </button>
+        </span>
       </footer>
     </main>
   );

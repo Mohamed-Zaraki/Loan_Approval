@@ -13,6 +13,7 @@ USE `loan_approval_db`;
 -- Temporarily disable foreign key checks during schema creation/refresh
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `datasets`;
 DROP TABLE IF EXISTS `rule_audit`;
 DROP TABLE IF EXISTS `eligibility_rules`;
 DROP TABLE IF EXISTS `loan_decisions`;
@@ -195,6 +196,37 @@ CREATE TABLE `rule_audit` (
         ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT `fk_rule_audit_actor`
         FOREIGN KEY (`actor_id`) REFERENCES `bank_managers` (`manager_id`)
+        ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------
+-- Table: datasets
+-- Represents: a CSV uploaded by an AI Expert for training or inspection.
+-- The file itself lives under backend/uploads/datasets/ (gitignored) while this
+-- row keeps the metadata and the cached inspection/EDA JSON.
+-- ------------------------------------------------------------------------
+CREATE TABLE `datasets` (
+    `dataset_id` INT AUTO_INCREMENT PRIMARY KEY,
+    `name` VARCHAR(150) NOT NULL,
+    `original_filename` VARCHAR(255) NOT NULL,
+    `stored_filename` VARCHAR(80) NOT NULL COMMENT 'UUID name on disk, never the original',
+    `size_bytes` BIGINT NOT NULL,
+    `row_count` INT NULL,
+    `column_count` INT NULL,
+    `delimiter` VARCHAR(4) NOT NULL DEFAULT ',',
+    `encoding` VARCHAR(32) NOT NULL DEFAULT 'utf-8',
+    `target_column` VARCHAR(64) NOT NULL,
+    `status` ENUM('UPLOADED', 'INSPECTED', 'FAILED') NOT NULL DEFAULT 'UPLOADED',
+    `error_message` VARCHAR(500) NULL,
+    `inspection` JSON NULL COMMENT 'Cached result of the inspection endpoint (Task 101)',
+    `eda` JSON NULL COMMENT 'Cached result of the EDA endpoint (Task 102)',
+    `uploaded_by` INT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    KEY `idx_datasets_created` (`created_at`),
+    CONSTRAINT `fk_datasets_uploader`
+        FOREIGN KEY (`uploaded_by`) REFERENCES `bank_managers` (`manager_id`)
         ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

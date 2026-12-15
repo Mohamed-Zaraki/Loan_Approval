@@ -26,6 +26,11 @@ backend/.env
 *_backup.sql
 *.dump
 
+# --- uploaded datasets and trained models --------------------------------
+# Uploaded CSVs and model artifacts are generated locally, never committed.
+backend/uploads/
+backend/models/
+
 # --- editor and OS noise -------------------------------------------------
 *.local
 .DS_Store

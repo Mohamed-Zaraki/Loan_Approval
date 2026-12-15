@@ -90,6 +90,13 @@ export function LandingPage({
               >
                 Start an application <ArrowRight size={17} />
               </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-lg"
+                onClick={() => onNavigate('roles')}
+              >
+                Choose your role
+              </button>
             </div>
 
             <div className="hero-points">

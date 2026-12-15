@@ -5,18 +5,20 @@ import { PublicHeader } from './components/PublicHeader';
 import { ClientHeader } from './components/ClientHeader';
 import { ManagerHeader } from './components/ManagerHeader';
 import { ExpertRoute } from './components/ExpertRoute';
+import { RoleSelectionPage } from './components/RoleSelectionPage';
 import { LandingPage } from './pages/LandingPage';
 import { ClientPage } from './pages/ClientPage';
 import { AdminPage } from './pages/AdminPage';
 import { ManagerLoginPage } from './pages/ManagerLoginPage';
 
-export type View = 'landing' | 'client' | 'manager' | 'expert';
+export type View = 'landing' | 'client' | 'manager' | 'expert' | 'roles';
 
 const PATHS: Record<View, string> = {
   landing: '/',
   client: '/client',
   manager: '/manager',
   expert: '/expert',
+  roles: '/roles',
 };
 
 const TITLES: Record<View, string> = {
@@ -24,6 +26,7 @@ const TITLES: Record<View, string> = {
   client: 'Apply for a loan · LoanFlow',
   manager: 'Manager console · LoanFlow',
   expert: 'Expert workspace · LoanFlow',
+  roles: 'Choose your role · LoanFlow',
 };
 
 function viewFromPath(): View {
@@ -31,6 +34,7 @@ function viewFromPath(): View {
   if (path === '/client') return 'client';
   if (path === '/manager' || path === '/admin') return 'manager';
   if (path === '/expert' || path.startsWith('/expert/')) return 'expert';
+  if (path === '/roles') return 'roles';
   return 'landing';
 }
 
@@ -113,6 +117,13 @@ export default function App() {
           <>
             <ClientHeader onHome={() => navigate('client')} />
             <ClientPage />
+          </>
+        )}
+
+        {view === 'roles' && (
+          <>
+            <PublicHeader onHome={() => navigate('landing')} />
+            <RoleSelectionPage onNavigate={navigate} />
           </>
         )}
 

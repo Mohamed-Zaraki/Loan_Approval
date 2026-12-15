@@ -4352,3 +4352,232 @@ tr:focus-visible {
 
 /* <<< TASK 6.1 — TRAINED AI MODELS PREDICTION FEED — END */
 
+/* ======================================================================
+   >>> TASK 6.2 — PREDICTION DETAIL & LOAN APPROVAL RELEVANCE — START
+   ====================================================================== */
+
+.prediction-drawer {
+  width: min(640px, 100vw);
+}
+
+.score-list {
+  display: grid;
+  gap: 10px;
+}
+
+.score-row {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+}
+
+.score-row.selected {
+  border-color: var(--brand, #4338ca);
+  background: var(--brand-soft, #eef2ff);
+}
+
+.score-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.88rem;
+}
+
+.score-selected {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--brand, #4338ca);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.score-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #e2e8f0);
+  overflow: hidden;
+}
+
+.score-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.score-fill.approved {
+  background: #16a34a;
+}
+
+.score-fill.denied {
+  background: #dc2626;
+}
+
+.score-note {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.relevance-section {
+  display: grid;
+  gap: 10px;
+}
+
+.relevance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.relevance-badge.aligned {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.relevance-badge.policy-conflict {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.relevance-badge.conservative-denial {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.relevance-summary {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.relevance-signals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.relevance-signal {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  display: grid;
+  gap: 2px;
+}
+
+.relevance-signal.positive {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.relevance-signal.risk {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.relevance-signal-label {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.relevance-signal-detail {
+  font-size: 0.83rem;
+  color: var(--ink);
+}
+
+.review-section {
+  display: grid;
+  gap: 12px;
+}
+
+.review-form {
+  display: grid;
+  gap: 12px;
+}
+
+.decision-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.decision-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  text-align: left;
+  cursor: pointer;
+}
+
+.decision-card.selected {
+  border-color: var(--brand, #4338ca);
+  background: var(--brand-soft, #eef2ff);
+}
+
+.decision-card strong {
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.decision-card span {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.review-error,
+.review-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.review-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.review-saved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.review-history {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 560px) {
+  .relevance-signals,
+  .decision-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* <<< TASK 6.2 — PREDICTION DETAIL & LOAN APPROVAL RELEVANCE — END */
+

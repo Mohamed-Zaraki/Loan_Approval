@@ -1,12 +1,12 @@
 """Eligibility rules API."""
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 import mysql.connector
 
 from database import connect, raise_database_error
-from rule_fields import field_label
+from rule_fields import RULE_FIELDS, field_label, validate_rule_value
 from security import require_role
 
 router = APIRouter(prefix="/api/rules", tags=["rules"])
@@ -23,6 +23,26 @@ RULE_SELECT = """SELECT r.rule_id, r.code, r.name, r.description, r.field, r.ope
 class RuleStatusIn(BaseModel):
     isActive: bool
     note: str | None = Field(default=None, max_length=255)
+
+
+class RuleUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    name: str | None = Field(default=None, min_length=3, max_length=150)
+    description: str | None = Field(default=None, max_length=2000)
+    field: str | None = None
+    operator: str | None = None
+    value: float | None = None
+    unit: str | None = Field(default=None, max_length=32)
+    severity: str | None = None
+    # Optimistic concurrency: the updatedAt the client loaded. A mismatch means
+    # somebody else saved the rule first.
+    expectedUpdatedAt: str | None = None
+
+
+EDITABLE_COLUMNS = ("name", "description", "field", "operator", "value", "unit", "severity")
+# Columns a client may not touch even though they exist in the table.
+PROTECTED_COLUMNS = ("isSystem", "is_system", "code", "ruleId", "rule_id", "createdAt", "isActive")
 
 
 def record_audit(
@@ -49,6 +69,26 @@ def record_audit(
             staff["name"],
         ),
     )
+
+
+def ensure_required_rule_remains(cursor, rule_id: int) -> None:
+    """Refuse a change that leaves the policy without any active required rule.
+
+    Without one, every application would pass automatically.
+    """
+    cursor.execute(
+        """SELECT COUNT(*) AS remaining FROM eligibility_rules
+           WHERE is_active = TRUE AND severity = 'REQUIRED' AND rule_id <> %s""",
+        (rule_id,),
+    )
+    if cursor.fetchone()["remaining"] == 0:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "At least one required rule must stay active, otherwise every "
+                "application would be approved automatically."
+            ),
+        )
 
 
 def fetch_rule(cursor, rule_id: int) -> dict:
@@ -133,22 +173,8 @@ def set_rule_status(
         if int(rule["is_active"]) == target:
             return {"rule": serialize_rule(rule), "changed": False}
 
-        # Refuse to leave the policy without a single active required rule:
-        # every application would then pass automatically.
         if target == 0 and rule["severity"] == "REQUIRED":
-            cursor.execute(
-                """SELECT COUNT(*) AS remaining FROM eligibility_rules
-                   WHERE is_active = TRUE AND severity = 'REQUIRED' AND rule_id <> %s""",
-                (rule_id,),
-            )
-            if cursor.fetchone()["remaining"] == 0:
-                raise HTTPException(
-                    status_code=409,
-                    detail=(
-                        "At least one required rule must stay active, otherwise every "
-                        "application would be approved automatically."
-                    ),
-                )
+            ensure_required_rule_remains(cursor, rule_id)
 
         cursor.execute(
             "UPDATE eligibility_rules SET is_active=%s, updated_by=%s WHERE rule_id=%s",
@@ -165,6 +191,207 @@ def set_rule_status(
         )
         connection.commit()
         return {"rule": serialize_rule(fetch_rule(cursor, rule_id)), "changed": True}
+    except HTTPException:
+        if connection:
+            connection.rollback()
+        raise
+    except mysql.connector.Error as exc:
+        if connection:
+            connection.rollback()
+        raise_database_error(exc)
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+def format_value(column: str, value) -> str:
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, float)):
+        return f"{value:.4f}".rstrip("0").rstrip(".") if column == "value" else str(value)
+    return "" if value is None else str(value)
+
+
+def rule_history(cursor, rule_id: int, limit: int) -> list[dict]:
+    cursor.execute(
+        """SELECT audit_id, action, field_changed, old_value, new_value,
+                  actor_name, created_at
+           FROM rule_audit WHERE rule_id=%s ORDER BY audit_id DESC LIMIT %s""",
+        (rule_id, limit),
+    )
+    return [
+        {
+            "auditId": row["audit_id"],
+            "action": row["action"],
+            "fieldChanged": row["field_changed"],
+            "oldValue": row["old_value"],
+            "newValue": row["new_value"],
+            "actor": row["actor_name"] or "Unknown",
+            "createdAt": row["created_at"].isoformat() if row["created_at"] else None,
+        }
+        for row in cursor.fetchall()
+    ]
+
+
+@router.get("/{rule_id}/history")
+def get_rule_history(
+    rule_id: int,
+    limit: int = 20,
+    staff: dict = Depends(require_role(*EDITOR_ROLES)),
+):
+    connection = None
+    try:
+        connection = connect()
+        cursor = connection.cursor(dictionary=True)
+        fetch_rule(cursor, rule_id)
+        return {"items": rule_history(cursor, rule_id, max(1, min(limit, 100)))}
+    except HTTPException:
+        raise
+    except mysql.connector.Error as exc:
+        raise_database_error(exc)
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+@router.put("/{rule_id}")
+def update_rule(
+    rule_id: int,
+    payload: RuleUpdateIn,
+    staff: dict = Depends(require_role(*EDITOR_ROLES)),
+):
+    """Edit a rule. Every changed attribute is audited, one row per attribute."""
+    connection = None
+    try:
+        connection = connect()
+        cursor = connection.cursor(dictionary=True)
+        rule = fetch_rule(cursor, rule_id)
+
+        submitted = set(payload.model_fields_set)
+        protected = submitted.intersection(PROTECTED_COLUMNS)
+        if protected:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "These attributes cannot be changed through the API: "
+                    + ", ".join(sorted(protected))
+                    + "."
+                ),
+            )
+        unknown = submitted.difference(EDITABLE_COLUMNS).difference({"expectedUpdatedAt"})
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail="Unknown rule attribute(s): " + ", ".join(sorted(unknown)) + ".",
+            )
+        if not submitted.difference({"expectedUpdatedAt"}):
+            raise HTTPException(status_code=400, detail="No change was submitted.")
+
+        # Merge the submitted values over the stored row, then validate the
+        # resulting triple as a whole (an operator change may invalidate a value).
+        merged = {
+            "name": payload.name if payload.name is not None else rule["name"],
+            "description": payload.description
+            if payload.description is not None
+            else (rule["description"] or ""),
+            "field": payload.field if payload.field is not None else rule["field"],
+            "operator": payload.operator if payload.operator is not None else rule["operator"],
+            "value": payload.value if payload.value is not None else float(rule["value"]),
+            "unit": payload.unit if payload.unit is not None else (rule["unit"] or ""),
+            "severity": payload.severity if payload.severity is not None else rule["severity"],
+        }
+
+        if merged["field"] not in RULE_FIELDS:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Unknown rule field '{merged['field']}'. Use GET /api/rules/fields "
+                    "to list the supported fields."
+                ),
+            )
+        if merged["field"] != rule["field"] and rule["is_system"]:
+            raise HTTPException(
+                status_code=400,
+                detail="The field of a seeded rule cannot be changed; create a new rule instead.",
+            )
+        if merged["severity"] not in ("REQUIRED", "ADVISORY"):
+            raise HTTPException(status_code=400, detail="Severity must be REQUIRED or ADVISORY.")
+        if len(merged["name"].strip()) < 3:
+            raise HTTPException(status_code=400, detail="The rule name must be at least 3 characters.")
+        if len(merged["description"]) > 2000:
+            raise HTTPException(status_code=400, detail="The description is too long (2000 characters max).")
+        if len(merged["unit"]) > 32:
+            raise HTTPException(status_code=400, detail="The unit is too long (32 characters max).")
+
+        problem = validate_rule_value(merged["field"], merged["operator"], merged["value"])
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
+
+        merged["name"] = merged["name"].strip()
+        merged["unit"] = merged["unit"].strip()
+
+        if payload.expectedUpdatedAt and rule["updated_at"]:
+            stored = rule["updated_at"].replace(microsecond=0).isoformat()
+            if payload.expectedUpdatedAt != stored:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "This rule was changed by someone else in the meantime. "
+                        "Reload it and apply your change again."
+                    ),
+                )
+
+        # Demoting the last active required rule to advisory is the same policy
+        # hole as deactivating it, so it gets the same guard.
+        if (
+            int(rule["is_active"]) == 1
+            and rule["severity"] == "REQUIRED"
+            and merged["severity"] == "ADVISORY"
+        ):
+            ensure_required_rule_remains(cursor, rule_id)
+
+        # Only the attributes that really differ are written and audited, so the
+        # history stays readable.
+        changes = {}
+        for column in EDITABLE_COLUMNS:
+            if column not in submitted:
+                continue
+            old = rule[column]
+            if column == "value":
+                old = float(old)
+                new = float(merged[column])
+                if abs(old - new) < 1e-9:
+                    continue
+            else:
+                old = old or ""
+                new = merged[column]
+                if str(old) == str(new):
+                    continue
+            changes[column] = (old, new)
+
+        if not changes:
+            raise HTTPException(status_code=400, detail="The submitted values match the stored rule.")
+
+        assignments = ", ".join(f"`{column}`=%s" for column in changes)
+        cursor.execute(
+            f"UPDATE eligibility_rules SET {assignments}, updated_by=%s WHERE rule_id=%s",
+            [new for _, new in changes.values()] + [staff["managerId"], rule_id],
+        )
+        for column, (old, new) in changes.items():
+            record_audit(
+                cursor,
+                rule_id,
+                "UPDATE",
+                staff,
+                field_changed=column,
+                old_value=format_value(column, old),
+                new_value=format_value(column, new),
+            )
+        connection.commit()
+        return {
+            "rule": serialize_rule(fetch_rule(cursor, rule_id)),
+            "changed": sorted(changes),
+        }
     except HTTPException:
         if connection:
             connection.rollback()

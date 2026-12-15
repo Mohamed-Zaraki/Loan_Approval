@@ -101,7 +101,12 @@ export function LandingPage({ onNavigate }: { onNavigate: (view: View) => void }
         <span>
           <span className="brand-dot" /> LoanFlow — loan origination platform
         </span>
-        <span>Every decision recorded with a reason and timestamp</span>
+        <span className="landing-foot-links">
+          <span>Every decision recorded with a reason and timestamp</span>
+          <button type="button" className="link-btn" onClick={() => onNavigate('expert')}>
+            AI expert workspace
+          </button>
+        </span>
       </footer>
     </main>
   );

@@ -14,12 +14,24 @@ evidence areas.
 
 - `src/pages/ExpertLoginPage.tsx` — sign-in screen, client-side validation, single error banner.
 - `src/components/ExpertRoute.tsx` — session guard, loading state, `returnTo` redirect, role check.
-- `src/pages/ExpertWorkspace.tsx` — workspace frame and area outlet.
+- `src/pages/ExpertWorkspace.tsx` — workspace frame, overview and area placeholders.
 - `src/components/ExpertHeader.tsx` — expert name, model name, version, environment badge, sign-out.
 - `src/components/WorkspaceNav.tsx` — Overview, Predictions, Evaluation; active area in the URL.
-- `src/auth.ts` — expert session helpers (restore, store, clear, expiry handling).
+- `src/components/ExpertSessionContext.tsx` — session context and `useExpertSession` hook.
+- `src/api/expertAuth.ts` — frontend session adapter (sign in, restore, sign out, expiry).
+- `src/api/errors.ts` — `ApiError` with the HTTP status, used for the 401 flow.
+- `src/auth.ts` — expert session types, validation and helpers.
 - `src/App.tsx` — `/expert/login` and `/expert` route wiring.
+- `src/pages/LandingPage.tsx` — link to the expert workspace.
 - `src/styles.css` — workspace and sign-in styles, desktop and mobile.
+
+> **Frontend-only for now.** The backend has no expert endpoint yet, so
+> `src/api/expertAuth.ts` signs the expert in locally and keeps the session in
+> `sessionStorage`. It follows the contract the API will expose later
+> (`POST /expert/auth/login`, `GET /expert/auth/me`, `POST /expert/auth/logout`);
+> replacing the three functions with `httpApi` calls is the only change needed
+> when that endpoint exists. The demo credentials are `VITE_EXPERT_*` values in
+> `.env.example` and are not real security.
 
 ## What it does
 
@@ -70,7 +82,9 @@ refused, and the header names the expert and the model version.
 
 ## Notes
 
-- No `/expert` code exists yet; this task creates the module's entry point.
-- The session contract is still open (see the open questions in
-  [EXPERT_USER_STORIES_TASKS.md](../EXPERT_USER_STORIES_TASKS.md)): either the existing manager
-  session endpoint gains an `expert` role, or the module gets a dedicated login endpoint.
+- This task creates the module's entry point; the Predictions and Evaluation areas show explicit
+  empty states until [Task 5.2](task-5.2-predictions-evaluation-validation.md) loads their data.
+- Authentication is frontend-only in this branch: the adapter keeps the session for 8 hours, so a
+  refresh keeps the expert signed in and an expired session returns to sign-in with a message.
+- The session contract the adapter mirrors is the dedicated `/expert/auth/*` endpoints, so it can
+  be swapped for HTTP calls without touching the guard or the workspace.

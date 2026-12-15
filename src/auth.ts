@@ -1,8 +1,42 @@
+import { expertAuth } from './api/expertAuth';
 import { httpApi } from './api/httpApi';
 
 export interface ManagerSession {
   email: string;
   name: string;
+}
+
+export interface ExpertModel {
+  name: string;
+  version: string;
+  environment: string;
+}
+
+export interface ExpertSession {
+  email: string;
+  name: string;
+  role: 'expert';
+  model: ExpertModel;
+}
+
+export interface ExpertLoginErrors {
+  email?: string;
+  password?: string;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Client-side checks for the expert sign-in form, run before submitting. */
+export function validateExpertLogin(email: string, password: string): ExpertLoginErrors {
+  const errors: ExpertLoginErrors = {};
+  const trimmed = email.trim();
+
+  if (!trimmed) errors.email = 'Enter your work email.';
+  else if (!EMAIL_PATTERN.test(trimmed)) errors.email = 'Enter a valid email address.';
+
+  if (!password) errors.password = 'Enter your password.';
+
+  return errors;
 }
 
 export async function getManagerSession(): Promise<ManagerSession | null> {
@@ -19,4 +53,21 @@ export function signInManager(email: string, password: string): Promise<ManagerS
 
 export async function signOutManager(): Promise<void> {
   await httpApi.logoutManager();
+}
+
+/**
+ * Restores the expert session. Throws `ApiError` with status 401 when a stored
+ * session has expired, so the workspace can explain why the expert is back on
+ * the sign-in page.
+ */
+export function getExpertSession(): Promise<ExpertSession | null> {
+  return expertAuth.restore();
+}
+
+export function signInExpert(email: string, password: string): Promise<ExpertSession> {
+  return expertAuth.signIn(email, password);
+}
+
+export async function signOutExpert(): Promise<void> {
+  await expertAuth.signOut();
 }

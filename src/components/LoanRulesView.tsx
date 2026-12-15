@@ -4,16 +4,25 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { rulesApi } from '../api/rulesApi';
-import type { LoanEligibilityRule, RuleSeverity } from '../api/rulesApi';
+import { RULE_CATEGORY_LABEL, rulesApi } from '../api/rulesApi';
+import type { LoanEligibilityRule, RuleCategory, RuleSeverity } from '../api/rulesApi';
 import { canManageLoanRules } from '../auth';
 import type { ExpertSession } from '../auth';
 import { formatDateTime } from '../utils/format';
+import { summarizeRuleCondition } from '../utils/ruleConditionSummary';
 import { Field, SelectInput, Switch, TextInput } from './Fields';
 import { AlertTriangle, Check, Lock, Search, ShieldCheck } from './Icons';
 import { Toast, useToast } from './Toast';
 
 type SeverityFilter = 'all' | RuleSeverity;
+type StatusFilter = 'all' | 'active' | 'disabled';
+type CategoryFilter = 'all' | RuleCategory;
+type ViewMode = 'cards' | 'table';
+
+function formatRuleValue(rule: LoanEligibilityRule): string {
+  const formatted = rule.value.toLocaleString('en-IE');
+  return rule.unit === '%' ? `${formatted}%` : `${formatted} ${rule.unit}`;
+}
 
 export function LoanRulesView({ session }: { session: ExpertSession }) {
   const [rules, setRules] = useState<LoanEligibilityRule[]>([]);
@@ -21,6 +30,9 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+  const [viewMode, setViewMode] = useState<ViewMode>('cards');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftValue, setDraftValue] = useState('');
@@ -58,13 +70,16 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
     const needle = query.trim().toLowerCase();
     return rules.filter((rule) => {
       if (severityFilter !== 'all' && rule.severity !== severityFilter) return false;
+      if (statusFilter === 'active' && !rule.active) return false;
+      if (statusFilter === 'disabled' && rule.active) return false;
+      if (categoryFilter !== 'all' && rule.category !== categoryFilter) return false;
       if (needle) {
         const haystack = `${rule.code} ${rule.name} ${rule.description} ${rule.auditNote}`.toLowerCase();
         if (!haystack.includes(needle)) return false;
       }
       return true;
     });
-  }, [rules, query, severityFilter]);
+  }, [rules, query, severityFilter, statusFilter, categoryFilter]);
 
   function startEdit(rule: LoanEligibilityRule) {
     setEditingId(rule.id);
@@ -184,9 +199,57 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
               className={`filter-tab ${severityFilter === level ? 'active' : ''}`}
               onClick={() => setSeverityFilter(level)}
             >
-              {level === 'all' ? 'All rules' : level === 'required' ? 'Required' : 'Advisory'}
+              {level === 'all' ? 'All severities' : level === 'required' ? 'Required' : 'Advisory'}
             </button>
           ))}
+        </div>
+
+        <label className="sort-select">
+          Status
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+            aria-label="Filter by activation status"
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active only</option>
+            <option value="disabled">Disabled only</option>
+          </select>
+        </label>
+
+        <label className="sort-select">
+          Category
+          <select
+            value={categoryFilter}
+            onChange={(event) => setCategoryFilter(event.target.value as CategoryFilter)}
+            aria-label="Filter by category"
+          >
+            <option value="all">All categories</option>
+            {(Object.keys(RULE_CATEGORY_LABEL) as RuleCategory[]).map((cat) => (
+              <option key={cat} value={cat}>
+                {RULE_CATEGORY_LABEL[cat]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="filter-tabs" role="group" aria-label="View mode">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'cards'}
+            className={`filter-tab ${viewMode === 'cards' ? 'active' : ''}`}
+            onClick={() => setViewMode('cards')}
+          >
+            Cards
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'table'}
+            className={`filter-tab ${viewMode === 'table' ? 'active' : ''}`}
+            onClick={() => setViewMode('table')}
+          >
+            Table
+          </button>
         </div>
 
         <button
@@ -214,16 +277,73 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
             Try again
           </button>
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="panel empty-state">
+          <div className="empty-icon">
+            <Search size={24} />
+          </div>
+          <h3>No eligibility rules match these filters</h3>
+          <p>Widen the severity, status or category filter, or clear the search.</p>
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="table-wrap">
+          <table className="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">Rule</th>
+                <th scope="col">Description</th>
+                <th scope="col">Current value</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Activation status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((rule) => (
+                <tr key={rule.id}>
+                  <td>
+                    <strong className="record-ref">{rule.name}</strong>
+                    <span className="cell-sub">
+                      {rule.code} · {RULE_CATEGORY_LABEL[rule.category]}
+                    </span>
+                  </td>
+                  <td>{rule.description}</td>
+                  <td className="mono">
+                    <strong>{formatRuleValue(rule)}</strong>
+                  </td>
+                  <td>
+                    <span
+                      className={`review-status ${
+                        rule.severity === 'required' ? 'flagged' : 'pending'
+                      }`}
+                    >
+                      {rule.severity}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`review-status ${rule.active ? 'validated' : 'pending'}`}>
+                      {rule.active ? 'Active' : 'Disabled'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div className="rules-list">
           {filtered.map((rule) => {
             const isEditing = editingId === rule.id;
+            const condition = summarizeRuleCondition(rule);
             return (
               <article key={rule.id} className={`panel rule-card ${rule.active ? '' : 'inactive'}`}>
                 <div className="rule-card-head">
                   <div>
                     <div className="rule-title-row">
                       <span className="model-version-tag">{rule.code}</span>
+                      <span className="pill">{RULE_CATEGORY_LABEL[rule.category]}</span>
+                      {condition.isModified && (
+                        <span className="rule-modified-tag">Modified</span>
+                      )}
                       <h2>{rule.name}</h2>
                     </div>
                     <p className="workbench-desc">{rule.description}</p>
@@ -240,6 +360,14 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
                       {rule.active ? 'Active' : 'Disabled'}
                     </span>
                   </div>
+                </div>
+
+                <div className="rule-condition-box">
+                  <div className="rule-condition-top">
+                    <code className="rule-formula">{condition.formula}</code>
+                    <span className="cell-muted">{condition.baselineText}</span>
+                  </div>
+                  <p className="rule-effect">{condition.evaluationEffect}</p>
                 </div>
 
                 {isEditing ? (

@@ -2,6 +2,9 @@
 // >>> TASK 8.1 — AI WORKSPACE: DATASETS, ANALYSIS & PREPROCESSING — START
 // ======================================================================
 
+import { parseCsvDataset } from '../utils/csvDatasetParser';
+import type { DatasetColumnInfo, DatasetRecord } from '../utils/csvDatasetParser';
+
 export type ImputationStrategy = 'median' | 'mean' | 'drop-rows';
 export type ScalingMethod = 'standard' | 'robust' | 'minmax';
 export type EncodingMethod = 'one-hot' | 'target-encoded';
@@ -18,6 +21,7 @@ export interface DatasetInfo {
   id: string;
   name: string;
   version: string;
+  source: 'catalog' | 'uploaded';
   description: string;
   rows: number;
   featuresCount: number;
@@ -27,6 +31,9 @@ export interface DatasetInfo {
   preprocessed: boolean;
   lastPipelineSummary?: string;
   features: DatasetFeatureStat[];
+  columns: DatasetColumnInfo[];
+  previewRecords: DatasetRecord[];
+  qualityWarnings: string[];
 }
 
 export interface PreprocessingConfig {
@@ -56,12 +63,106 @@ export interface TrainingRun {
 
 const PREPROCESS_STORAGE_KEY = 'loanflow.ai.preprocessed.v1';
 const TRAINING_STORAGE_KEY = 'loanflow.ai.trainingRuns.v1';
+const UPLOADED_DATASETS_KEY = 'loanflow.ai.uploadedDatasets.v1';
+
+const SAMPLE_LOAN_COLUMNS: DatasetColumnInfo[] = [
+  {
+    name: 'application_ref',
+    dataType: 'categorical',
+    missingCount: 0,
+    missingRate: 0,
+    uniqueCount: 22150,
+    sampleValues: ['LF-2026-2041', 'LF-2026-2044', 'LF-2026-2047'],
+    qualityIssues: ['High cardinality / identifier-like'],
+  },
+  {
+    name: 'monthly_income',
+    dataType: 'integer',
+    missingCount: 465,
+    missingRate: 0.021,
+    uniqueCount: 112,
+    sampleValues: ['2850', '4100', '1950'],
+    qualityIssues: ['465 missing values'],
+  },
+  {
+    name: 'debt_ratio',
+    dataType: 'float',
+    missingCount: 88,
+    missingRate: 0.004,
+    uniqueCount: 410,
+    sampleValues: ['0.28', '0.43', '0.19'],
+    qualityIssues: ['88 missing values'],
+  },
+  {
+    name: 'missed_payments',
+    dataType: 'integer',
+    missingCount: 266,
+    missingRate: 0.012,
+    uniqueCount: 4,
+    sampleValues: ['0', '1', '2'],
+    qualityIssues: ['266 missing values'],
+  },
+  {
+    name: 'employment_type',
+    dataType: 'categorical',
+    missingCount: 177,
+    missingRate: 0.008,
+    uniqueCount: 4,
+    sampleValues: ['Permanent contract', 'Civil servant', 'Freelance'],
+    qualityIssues: ['177 missing values'],
+  },
+  {
+    name: 'approved',
+    dataType: 'boolean',
+    missingCount: 0,
+    missingRate: 0,
+    uniqueCount: 2,
+    sampleValues: ['true', 'false'],
+    qualityIssues: [],
+  },
+];
+
+const SAMPLE_PREVIEW_RECORDS: DatasetRecord[] = [
+  {
+    application_ref: 'LF-2026-2041',
+    monthly_income: 3400,
+    debt_ratio: 0.27,
+    missed_payments: 0,
+    employment_type: 'Permanent contract',
+    approved: true,
+  },
+  {
+    application_ref: 'LF-2026-2044',
+    monthly_income: null,
+    debt_ratio: 0.44,
+    missed_payments: 2,
+    employment_type: 'Fixed-term contract',
+    approved: false,
+  },
+  {
+    application_ref: 'LF-2026-2047',
+    monthly_income: 4250,
+    debt_ratio: 0.21,
+    missed_payments: 0,
+    employment_type: 'Civil servant',
+    approved: true,
+  },
+  {
+    application_ref: 'LF-2026-2050',
+    monthly_income: 1850,
+    debt_ratio: 0.51,
+    missed_payments: 3,
+    employment_type: 'Freelance',
+    approved: false,
+  },
+];
 
 const BASE_DATASETS: DatasetInfo[] = [
   {
     id: 'ds-retail-2026',
     name: 'LoanFlow Retail Portfolio',
     version: '2026-Q4',
+    source: 'catalog',
     description:
       'Primary labelled retail loan dataset covering applicant demographics, income, debt ratio, and repayment history.',
     rows: 22_150,
@@ -71,6 +172,12 @@ const BASE_DATASETS: DatasetInfo[] = [
     updatedAt: '2026-12-10',
     preprocessed: true,
     lastPipelineSummary: 'Median imputation · Robust scaling · One-hot encoding · 80/20 split',
+    columns: SAMPLE_LOAN_COLUMNS,
+    previewRecords: SAMPLE_PREVIEW_RECORDS,
+    qualityWarnings: [
+      'monthly_income: 465 missing values',
+      'missed_payments: 266 missing values',
+    ],
     features: [
       {
         name: 'debt_ratio',
@@ -113,6 +220,7 @@ const BASE_DATASETS: DatasetInfo[] = [
     id: 'ds-holdout-q4',
     name: 'Hold-Out Evaluation Cohort',
     version: '2026-Q4-val',
+    source: 'catalog',
     description:
       'Strict time-split evaluation cohort reserved for threshold calibration and out-of-time model verification.',
     rows: 4_820,
@@ -122,6 +230,9 @@ const BASE_DATASETS: DatasetInfo[] = [
     updatedAt: '2026-12-12',
     preprocessed: true,
     lastPipelineSummary: 'Median imputation · Standard scaling · One-hot encoding · 100% eval',
+    columns: SAMPLE_LOAN_COLUMNS,
+    previewRecords: SAMPLE_PREVIEW_RECORDS,
+    qualityWarnings: ['monthly_income: 53 missing values'],
     features: [
       {
         name: 'debt_ratio',
@@ -150,6 +261,7 @@ const BASE_DATASETS: DatasetInfo[] = [
     id: 'ds-raw-intake',
     name: 'Recent Intake Snapshot (Raw)',
     version: '2026-12-w2',
+    source: 'catalog',
     description:
       'Unprocessed weekly intake snapshot requiring missing-value imputation, outlier clipping, and feature encoding before training.',
     rows: 3_140,
@@ -158,6 +270,13 @@ const BASE_DATASETS: DatasetInfo[] = [
     approvedRate: 0.53,
     updatedAt: '2026-12-14',
     preprocessed: false,
+    columns: SAMPLE_LOAN_COLUMNS,
+    previewRecords: SAMPLE_PREVIEW_RECORDS,
+    qualityWarnings: [
+      'monthly_income: 5.4% missing values',
+      'debt_ratio: outliers up to 74%',
+      'employment_type: 3.1% unmapped values',
+    ],
     features: [
       {
         name: 'debt_ratio',
@@ -256,19 +375,53 @@ function writeJson<T>(key: string, value: T): void {
 export const aiWorkbenchApi = {
   async listDatasets(): Promise<DatasetInfo[]> {
     await delay(220);
+    const uploaded = readJson<DatasetInfo[]>(UPLOADED_DATASETS_KEY, []);
     const overrides = readJson<Record<string, { preprocessed: boolean; lastPipelineSummary: string; missingRate: number }>>(
       PREPROCESS_STORAGE_KEY,
       {},
     );
-    return BASE_DATASETS.map((dataset) => {
+    return [...uploaded, ...BASE_DATASETS].map((dataset) => {
       const override = overrides[dataset.id];
       return override ? { ...dataset, ...override } : { ...dataset };
     });
   },
 
+  async uploadDataset(fileName: string, csvText: string): Promise<DatasetInfo> {
+    await delay(280);
+    const parsed = parseCsvDataset(csvText);
+    const cleanName = fileName.replace(/\.csv$/i, '') || 'Uploaded dataset';
+    const dataset: DatasetInfo = {
+      id: `ds-upload-${Date.now()}`,
+      name: cleanName,
+      version: 'uploaded',
+      source: 'uploaded',
+      description: `Uploaded CSV dataset (${parsed.rows} rows × ${parsed.columnsCount} columns) inspected in browser.`,
+      rows: parsed.rows,
+      featuresCount: parsed.columnsCount,
+      missingRate: parsed.missingRate,
+      approvedRate: 0.5,
+      updatedAt: new Date().toISOString().slice(0, 10),
+      preprocessed: false,
+      features: parsed.columns.map((col) => ({
+        name: col.name,
+        type: col.dataType === 'integer' || col.dataType === 'float' ? 'numeric' : 'categorical',
+        missingRate: col.missingRate,
+        summary: `${col.uniqueCount} unique · e.g. ${col.sampleValues.join(', ') || '—'}`,
+        correlationWithApproval: 0,
+      })),
+      columns: parsed.columns,
+      previewRecords: parsed.previewRecords,
+      qualityWarnings: parsed.qualityWarnings,
+    };
+    const existing = readJson<DatasetInfo[]>(UPLOADED_DATASETS_KEY, []);
+    writeJson(UPLOADED_DATASETS_KEY, [dataset, ...existing]);
+    return dataset;
+  },
+
   async runPreprocessing(config: PreprocessingConfig): Promise<DatasetInfo> {
     await delay(420);
-    const dataset = BASE_DATASETS.find((item) => item.id === config.datasetId);
+    const uploaded = readJson<DatasetInfo[]>(UPLOADED_DATASETS_KEY, []);
+    const dataset = [...uploaded, ...BASE_DATASETS].find((item) => item.id === config.datasetId);
     if (!dataset) {
       throw new Error('Selected dataset could not be found.');
     }

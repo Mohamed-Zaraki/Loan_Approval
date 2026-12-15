@@ -8,15 +8,30 @@ import { POLICY } from '../config';
 import { ApiError } from './errors';
 
 export type RuleSeverity = 'required' | 'advisory';
+export type RuleCategory =
+  | 'affordability'
+  | 'credit-history'
+  | 'applicant-profile'
+  | 'loan-terms';
+
+export const RULE_CATEGORY_LABEL: Record<RuleCategory, string> = {
+  affordability: 'Affordability',
+  'credit-history': 'Credit history',
+  'applicant-profile': 'Applicant profile',
+  'loan-terms': 'Loan terms',
+};
 
 export interface LoanEligibilityRule {
   id: string;
   code: string;
   name: string;
   description: string;
+  category: RuleCategory;
+  operator: 'lte' | 'gte';
   metricLabel: string;
   unit: string;
   value: number;
+  defaultValue: number;
   minValue: number;
   maxValue: number;
   step: number;
@@ -36,9 +51,12 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Maximum debt-to-income ratio',
     description:
       'Total monthly debt obligations (existing debt + new loan payment) divided by gross monthly income.',
+    category: 'affordability',
+    operator: 'lte',
     metricLabel: 'Ceiling',
     unit: '%',
     value: Math.round(POLICY.maxDebtRatio * 100),
+    defaultValue: Math.round(POLICY.maxDebtRatio * 100),
     minValue: 20,
     maxValue: 70,
     step: 1,
@@ -54,9 +72,12 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Maximum missed payments (12 months)',
     description:
       'Maximum number of recent missed repayments permitted before automatic eligibility failure.',
+    category: 'credit-history',
+    operator: 'lte',
     metricLabel: 'Max missed',
     unit: 'payments',
     value: POLICY.maxMissedPayments,
+    defaultValue: POLICY.maxMissedPayments,
     minValue: 0,
     maxValue: 6,
     step: 1,
@@ -72,9 +93,12 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Maximum loan-to-income multiple',
     description:
       'Requested loan principal divided by applicant gross monthly income.',
+    category: 'affordability',
+    operator: 'lte',
     metricLabel: 'Max multiple',
     unit: '× monthly income',
     value: POLICY.maxLoanToIncome,
+    defaultValue: POLICY.maxLoanToIncome,
     minValue: 12,
     maxValue: 60,
     step: 1,
@@ -89,9 +113,12 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     code: 'POL-04',
     name: 'Minimum applicant age',
     description: 'Legal minimum age required to enter a binding loan agreement.',
+    category: 'applicant-profile',
+    operator: 'gte',
     metricLabel: 'Min age',
     unit: 'years',
     value: POLICY.minAge,
+    defaultValue: POLICY.minAge,
     minValue: 18,
     maxValue: 25,
     step: 1,
@@ -106,9 +133,12 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     code: 'POL-05',
     name: 'Maximum applicant age at application',
     description: 'Upper age threshold for standard automated eligibility.',
+    category: 'applicant-profile',
+    operator: 'lte',
     metricLabel: 'Max age',
     unit: 'years',
     value: POLICY.maxAge,
+    defaultValue: POLICY.maxAge,
     minValue: 55,
     maxValue: 80,
     step: 1,
@@ -117,6 +147,86 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     updatedBy: 'Domain Policy Baseline',
     updatedAt: '2026-11-15T09:00:00Z',
     auditNote: 'Applications above this age route to specialist term review.',
+  },
+  {
+    id: 'rule-min-amount',
+    code: 'POL-06',
+    name: 'Minimum loan amount',
+    description: 'Smallest principal amount eligible for underwriting under standard retail terms.',
+    category: 'loan-terms',
+    operator: 'gte',
+    metricLabel: 'Min amount',
+    unit: 'EUR',
+    value: POLICY.minLoanAmount,
+    defaultValue: POLICY.minLoanAmount,
+    minValue: 100,
+    maxValue: 5000,
+    step: 100,
+    severity: 'required',
+    active: true,
+    updatedBy: 'Domain Policy Baseline',
+    updatedAt: '2026-11-15T09:00:00Z',
+    auditNote: 'Avoids micro-ticket origination overhead.',
+  },
+  {
+    id: 'rule-max-amount',
+    code: 'POL-07',
+    name: 'Maximum loan amount',
+    description: 'Upper retail principal ceiling before corporate credit committee escalation.',
+    category: 'loan-terms',
+    operator: 'lte',
+    metricLabel: 'Max amount',
+    unit: 'EUR',
+    value: POLICY.maxLoanAmount,
+    defaultValue: POLICY.maxLoanAmount,
+    minValue: 50_000,
+    maxValue: 2_000_000,
+    step: 50_000,
+    severity: 'required',
+    active: true,
+    updatedBy: 'Domain Policy Baseline',
+    updatedAt: '2026-11-15T09:00:00Z',
+    auditNote: 'Standard retail lending exposure cap.',
+  },
+  {
+    id: 'rule-min-duration',
+    code: 'POL-08',
+    name: 'Minimum repayment term',
+    description: 'Shortest allowed repayment schedule in months.',
+    category: 'loan-terms',
+    operator: 'gte',
+    metricLabel: 'Min term',
+    unit: 'months',
+    value: POLICY.minDuration,
+    defaultValue: POLICY.minDuration,
+    minValue: 3,
+    maxValue: 24,
+    step: 3,
+    severity: 'required',
+    active: true,
+    updatedBy: 'Domain Policy Baseline',
+    updatedAt: '2026-11-15T09:00:00Z',
+    auditNote: 'Minimum amortization period.',
+  },
+  {
+    id: 'rule-max-duration',
+    code: 'POL-09',
+    name: 'Maximum repayment term',
+    description: 'Longest allowed repayment schedule in months for retail loans.',
+    category: 'loan-terms',
+    operator: 'lte',
+    metricLabel: 'Max term',
+    unit: 'months',
+    value: POLICY.maxDuration,
+    defaultValue: POLICY.maxDuration,
+    minValue: 60,
+    maxValue: 360,
+    step: 12,
+    severity: 'advisory',
+    active: true,
+    updatedBy: 'Domain Policy Baseline',
+    updatedAt: '2026-11-15T09:00:00Z',
+    auditNote: 'Longer maturities require collateral verification.',
   },
 ];
 
@@ -138,7 +248,12 @@ function readStoredRules(): LoanEligibilityRule[] | null {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LoanEligibilityRule[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    const byId = new Map(parsed.map((item) => [item.id, item]));
+    return DEFAULT_RULES.map((base) => {
+      const saved = byId.get(base.id);
+      return saved ? { ...base, ...saved } : { ...base };
+    });
   } catch {
     return null;
   }

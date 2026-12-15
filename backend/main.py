@@ -120,7 +120,7 @@ class DecisionIn(BaseModel):
     reason: str = Field(min_length=8)
 
 
-class ManagerLoginIn(BaseModel):
+class LoginIn(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
 
@@ -128,6 +128,24 @@ class ManagerLoginIn(BaseModel):
 password_hasher = PasswordHash.recommended()
 SESSION_COOKIE = "loanflow_manager_session"
 SESSION_HOURS = 8
+
+# Staff roles. An applicant is anonymous and never gets a session.
+ROLES = ("ADMIN", "DOMAIN_EXPERT", "AI_EXPERT", "DOMAIN_AI_EXPERT")
+
+ROLE_LABELS = {
+    "ADMIN": "Administrator",
+    "DOMAIN_EXPERT": "Domain Expert",
+    "AI_EXPERT": "AI Expert",
+    "DOMAIN_AI_EXPERT": "Domain AI Expert",
+}
+
+# Interface each role lands on after sign-in. The frontend maps these to routes.
+ROLE_WORKSPACES = {
+    "ADMIN": "admin",
+    "DOMAIN_EXPERT": "domain-expert",
+    "AI_EXPERT": "ai-expert",
+    "DOMAIN_AI_EXPERT": "domain-ai-expert",
+}
 
 
 def auth_secret() -> str:
@@ -143,37 +161,72 @@ def auth_secret() -> str:
     return secret
 
 
-def manager_session(manager_id: int, email: str, name: str) -> dict:
-    return {"managerId": manager_id, "email": email, "name": name}
+def staff_session(manager_id: int, email: str, name: str, role: str) -> dict:
+    return {
+        "managerId": manager_id,
+        "email": email,
+        "name": name,
+        # The role comes from the database, never from the request, so a client
+        # cannot grant itself another workspace.
+        "role": role,
+        "roleLabel": ROLE_LABELS.get(role, role),
+        "workspace": ROLE_WORKSPACES.get(role, "admin"),
+    }
 
 
-def current_manager(request: Request) -> dict:
+def current_staff(request: Request) -> dict:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
-        raise HTTPException(status_code=401, detail="Manager sign-in required.")
+        raise HTTPException(status_code=401, detail="Sign-in required.")
     try:
         claims = jwt.decode(token, auth_secret(), algorithms=["HS256"])
         manager_id = int(claims["sub"])
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
-        raise HTTPException(status_code=401, detail="Manager session expired. Sign in again.")
+        raise HTTPException(status_code=401, detail="Session expired. Sign in again.")
 
     connection = None
     try:
         connection = connect()
         cursor = connection.cursor(dictionary=True)
         cursor.execute(
-            "SELECT manager_id, name, email FROM bank_managers WHERE manager_id=%s AND password_hash IS NOT NULL",
+            "SELECT manager_id, name, email, role, is_active FROM bank_managers "
+            "WHERE manager_id=%s AND password_hash IS NOT NULL",
             (manager_id,),
         )
-        manager = cursor.fetchone()
-        if not manager:
-            raise HTTPException(status_code=401, detail="Manager account is no longer available.")
-        return manager_session(manager["manager_id"], manager["email"], manager["name"])
+        staff = cursor.fetchone()
+        if not staff:
+            raise HTTPException(status_code=401, detail="This account is no longer available.")
+        if not staff["is_active"]:
+            raise HTTPException(
+                status_code=401,
+                detail="This account has been deactivated. Contact an administrator.",
+            )
+        return staff_session(
+            staff["manager_id"], staff["email"], staff["name"], staff["role"] or "ADMIN"
+        )
     except mysql.connector.Error as exc:
         raise_database_error(exc)
     finally:
         if connection and connection.is_connected():
             connection.close()
+
+
+def require_role(*allowed: str):
+    """Only the listed roles may reach the endpoint (401 when signed out, 403 otherwise)."""
+
+    def dependency(staff: dict = Depends(current_staff)) -> dict:
+        if staff["role"] not in allowed:
+            required = ", ".join(ROLE_LABELS.get(role, role) for role in allowed)
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"Access denied: this workspace is reserved for {required}. "
+                    f"You are signed in as {staff['roleLabel']}."
+                ),
+            )
+        return staff
+
+    return dependency
 
 
 JOINED_SELECT = """SELECT a.application_id, a.applicant_id, a.monthly_income,
@@ -273,21 +326,22 @@ def health():
 
 
 @app.post("/api/auth/login")
-def login_manager(payload: ManagerLoginIn, response: Response):
+def login_staff(payload: LoginIn, response: Response):
     connection = None
     try:
         connection = connect()
         cursor = connection.cursor(dictionary=True)
         cursor.execute(
-            "SELECT manager_id, name, email, password_hash FROM bank_managers WHERE email=%s",
+            "SELECT manager_id, name, email, password_hash, role, is_active "
+            "FROM bank_managers WHERE email=%s",
             (payload.email.strip().lower(),),
         )
-        manager = cursor.fetchone()
+        staff = cursor.fetchone()
         password_ok = False
-        if manager and manager["password_hash"]:
+        if staff and staff["password_hash"]:
             try:
                 password_ok = password_hasher.verify(
-                    payload.password, manager["password_hash"]
+                    payload.password, staff["password_hash"]
                 )
             except UnknownHashError:
                 # The column does not contain an Argon2id hash (for example a
@@ -296,10 +350,16 @@ def login_manager(payload: ManagerLoginIn, response: Response):
                 password_ok = False
         if not password_ok:
             raise HTTPException(status_code=401, detail="Incorrect email or password.")
+        if not staff["is_active"]:
+            raise HTTPException(
+                status_code=403,
+                detail="This account has been deactivated. Contact an administrator.",
+            )
 
+        role = staff["role"] or "ADMIN"
         expires = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
         token = jwt.encode(
-            {"sub": str(manager["manager_id"]), "exp": expires},
+            {"sub": str(staff["manager_id"]), "exp": expires, "role": role},
             auth_secret(),
             algorithm="HS256",
         )
@@ -312,7 +372,7 @@ def login_manager(payload: ManagerLoginIn, response: Response):
             samesite=cookie_samesite(),
             path="/api",
         )
-        return manager_session(manager["manager_id"], manager["email"], manager["name"])
+        return staff_session(staff["manager_id"], staff["email"], staff["name"], role)
     except HTTPException:
         raise
     except mysql.connector.Error as exc:
@@ -323,8 +383,8 @@ def login_manager(payload: ManagerLoginIn, response: Response):
 
 
 @app.get("/api/auth/me")
-def get_manager_session(manager: dict = Depends(current_manager)):
-    return manager
+def get_staff_session(staff: dict = Depends(current_staff)):
+    return staff
 
 
 @app.post("/api/auth/logout", status_code=204)
@@ -339,7 +399,7 @@ def logout_manager(response: Response):
 
 
 @app.get("/api/applications")
-def list_applications(manager: dict = Depends(current_manager)):
+def list_applications(staff: dict = Depends(require_role("ADMIN"))):
     connection = None
     try:
         connection = connect()
@@ -445,7 +505,7 @@ def create_application(payload: ApplicationIn):
 def decide_application(
     application_id: str,
     payload: DecisionIn,
-    manager: dict = Depends(current_manager),
+    staff: dict = Depends(require_role("ADMIN")),
 ):
     connection = None
     try:
@@ -471,7 +531,7 @@ def decide_application(
         if decision and decision["status"] != "PENDING":
             raise HTTPException(status_code=409, detail="This application has already been decided.")
 
-        manager_id = manager["managerId"]
+        manager_id = staff["managerId"]
 
         db_status = "APPROVED" if payload.status == "approved" else "REJECTED"
         if decision:

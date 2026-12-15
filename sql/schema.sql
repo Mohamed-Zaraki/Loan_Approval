@@ -30,6 +30,10 @@ CREATE TABLE `bank_managers` (
     `name` VARCHAR(150) NOT NULL,
     `email` VARCHAR(254) NULL UNIQUE,
     `password_hash` VARCHAR(255) NULL,
+    `role` ENUM('ADMIN', 'DOMAIN_EXPERT', 'AI_EXPERT', 'DOMAIN_AI_EXPERT')
+        NOT NULL DEFAULT 'ADMIN' COMMENT 'Workspace the account can enter',
+    `is_active` BOOLEAN NOT NULL DEFAULT TRUE
+        COMMENT 'FALSE disables the login without deleting the audit trail',
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -144,3 +148,4 @@ CREATE TABLE `loan_decisions` (
 CREATE INDEX `idx_loan_apps_applicant` ON `loan_applications` (`applicant_id`);
 CREATE INDEX `idx_loan_apps_created_at` ON `loan_applications` (`created_at`);
 CREATE INDEX `idx_loan_decisions_status` ON `loan_decisions` (`status`);
+CREATE INDEX `idx_bank_managers_role` ON `bank_managers` (`role`);

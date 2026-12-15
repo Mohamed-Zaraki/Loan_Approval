@@ -1,4 +1,8 @@
-"""Interactively create a database-backed manager login."""
+"""Interactively create a database-backed manager login.
+
+New accounts should use ``create_user.py`` so the role is explicit; this script
+is kept for the existing manager-only workflow and creates an ADMIN account.
+"""
 
 import getpass
 import os

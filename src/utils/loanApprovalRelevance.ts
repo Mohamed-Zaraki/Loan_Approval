@@ -98,3 +98,64 @@ export function evaluateLoanApprovalRelevance(prediction: Prediction): LoanAppro
 }
 
 // <<< TASK 6.2 — PREDICTION DETAIL & LOAN APPROVAL RELEVANCE — END
+
+// ======================================================================
+// >>> TASK 7.1 — MODEL INFORMATION & DOMAIN INTERPRETATION — START
+// ======================================================================
+
+export type DecisionMarginBand = 'decisive' | 'moderate' | 'borderline';
+
+export interface DomainInterpretation {
+  thresholdMargin: number;
+  marginBand: DecisionMarginBand;
+  marginLabel: string;
+  residualIncome: number;
+  paymentToIncomeRatio: number;
+  businessContextNote: string;
+}
+
+/**
+ * Interprets a prediction in the loan-approval business domain by computing
+ * decision-boundary proximity and post-loan residual affordability.
+ */
+export function interpretPredictionInDomain(prediction: Prediction): DomainInterpretation {
+  const { input, scores, threshold, predictedClass } = prediction;
+  const thresholdMargin = Math.abs(scores.approved - threshold);
+
+  let marginBand: DecisionMarginBand;
+  let marginLabel: string;
+  if (thresholdMargin >= 0.22) {
+    marginBand = 'decisive';
+    marginLabel = 'Decisive margin from threshold';
+  } else if (thresholdMargin >= 0.08) {
+    marginBand = 'moderate';
+    marginLabel = 'Moderate margin from threshold';
+  } else {
+    marginBand = 'borderline';
+    marginLabel = 'Borderline — near decision threshold';
+  }
+
+  const residualIncome = Math.round(
+    input.monthlyIncome - input.existingMonthlyDebt - input.estimatedMonthlyPayment,
+  );
+  const paymentToIncomeRatio =
+    input.monthlyIncome > 0 ? input.estimatedMonthlyPayment / input.monthlyIncome : 1;
+
+  const businessContextNote =
+    marginBand === 'borderline'
+      ? `Approved probability (${formatPercent(scores.approved)}) sits within ${formatPercent(thresholdMargin)} of the ${formatPercent(threshold, 0)} cutoff. Small changes in debt or employment stability could flip the classification.`
+      : predictedClass === 'approved'
+        ? `The model places this application ${formatPercent(thresholdMargin)} above the approval cutoff with ${formatPercent(paymentToIncomeRatio)} of monthly income going to the new loan.`
+        : `The model places this application ${formatPercent(thresholdMargin)} below the approval cutoff; verify whether the risk drivers justify denial in the lending domain.`;
+
+  return {
+    thresholdMargin,
+    marginBand,
+    marginLabel,
+    residualIncome,
+    paymentToIncomeRatio,
+    businessContextNote,
+  };
+}
+
+// <<< TASK 7.1 — MODEL INFORMATION & DOMAIN INTERPRETATION — END

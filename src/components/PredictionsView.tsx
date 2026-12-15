@@ -9,6 +9,7 @@ import {
   REVIEW_STATUS_LABEL,
   TRAINED_MODELS,
   expertApi,
+  getTrainedModelInfo,
 } from '../api/expertApi';
 import type {
   ConfidenceBand,
@@ -108,6 +109,7 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
     });
   }, [predictions, query, modelFilter, classFilter, bandFilter, reviewFilter, sort]);
 
+  const selectedModelInfo = modelFilter !== 'all' ? getTrainedModelInfo(modelFilter) : undefined;
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   const start = (safePage - 1) * PAGE_SIZE;
@@ -266,6 +268,37 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
           </select>
         </label>
       </div>
+
+      {selectedModelInfo && (
+        <div className="panel model-context-banner">
+          <div className="model-context-head">
+            <div>
+              <span className="eyebrow">
+                Model information · {selectedModelInfo.family}
+              </span>
+              <h2>
+                {selectedModelInfo.name}{' '}
+                <span className="model-version-tag">{selectedModelInfo.version}</span>
+              </h2>
+            </div>
+            <span className="pill">
+              Threshold {Math.round(selectedModelInfo.threshold * 100)}%
+            </span>
+          </div>
+          <p className="model-context-summary">{selectedModelInfo.summary}</p>
+          <div className="model-context-meta">
+            <span>
+              <strong>Training set:</strong> {selectedModelInfo.trainingSet}
+            </span>
+            <span>
+              <strong>Intended use:</strong> {selectedModelInfo.intendedUse}
+            </span>
+            <span>
+              <strong>Key features:</strong> {selectedModelInfo.keyFeatures.join(' · ')}
+            </span>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="panel loading-panel">

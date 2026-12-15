@@ -4581,3 +4581,105 @@ tr:focus-visible {
 
 /* <<< TASK 6.2 — PREDICTION DETAIL & LOAN APPROVAL RELEVANCE — END */
 
+/* ======================================================================
+   >>> TASK 7.1 — MODEL INFORMATION & DOMAIN INTERPRETATION — START
+   ====================================================================== */
+
+.model-context-banner {
+  padding: 18px 22px;
+  display: grid;
+  gap: 10px;
+  border-left: 4px solid var(--brand, #4338ca);
+}
+
+.model-context-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.model-context-head h2 {
+  margin: 4px 0 0;
+  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-context-summary {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.model-context-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.model-context-meta strong {
+  color: var(--ink);
+}
+
+.interpretation-section {
+  display: grid;
+  gap: 12px;
+}
+
+.margin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.margin-badge.decisive {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.margin-badge.moderate {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.margin-badge.borderline {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.model-info-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+}
+
+.model-info-row {
+  display: grid;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+
+.model-info-row span {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+}
+
+.model-info-row strong {
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* <<< TASK 7.1 — MODEL INFORMATION & DOMAIN INTERPRETATION — END */
+

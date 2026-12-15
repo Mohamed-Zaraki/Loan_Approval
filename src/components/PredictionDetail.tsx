@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import {
   PREDICTED_CLASS_LABEL,
   REVIEW_STATUS_LABEL,
+  getTrainedModelInfo,
 } from '../api/expertApi';
 import type { Prediction } from '../api/expertApi';
 import {
@@ -15,7 +16,10 @@ import {
   formatPercent,
   initials,
 } from '../utils/format';
-import { evaluateLoanApprovalRelevance } from '../utils/loanApprovalRelevance';
+import {
+  evaluateLoanApprovalRelevance,
+  interpretPredictionInDomain,
+} from '../utils/loanApprovalRelevance';
 import { Close, ShieldCheck, TrendUp } from './Icons';
 import { ReviewForm } from './ReviewForm';
 
@@ -36,6 +40,8 @@ export function PredictionDetail({
   const { input } = prediction;
   const reviewStatus = prediction.review?.status ?? 'pending';
   const relevance = evaluateLoanApprovalRelevance(prediction);
+  const interpretation = interpretPredictionInDomain(prediction);
+  const modelInfo = getTrainedModelInfo(prediction.modelId);
 
   useEffect(() => {
     const previouslyFocused =
@@ -160,6 +166,50 @@ export function PredictionDetail({
                 </div>
               ))}
             </div>
+          </section>
+
+          <section className="drawer-section interpretation-section">
+            <div className="drawer-section-head">
+              <h3>Domain interpretation</h3>
+              <span className={`margin-badge ${interpretation.marginBand}`}>
+                {interpretation.marginLabel}
+              </span>
+            </div>
+            <p className="relevance-summary">{interpretation.businessContextNote}</p>
+            <div className="detail-grid">
+              <div>
+                <span>Distance from threshold</span>
+                <strong className="mono">{formatPercent(interpretation.thresholdMargin)}</strong>
+              </div>
+              <div>
+                <span>Post-loan residual income</span>
+                <strong>{formatCurrency(interpretation.residualIncome)} / mo</strong>
+              </div>
+              <div>
+                <span>New loan payment burden</span>
+                <strong>{formatPercent(interpretation.paymentToIncomeRatio)} of income</strong>
+              </div>
+              <div>
+                <span>Model family</span>
+                <strong>{prediction.modelFamily}</strong>
+              </div>
+            </div>
+            {modelInfo && (
+              <div className="model-info-box">
+                <div className="model-info-row">
+                  <span>Training cohort</span>
+                  <strong>{modelInfo.trainingSet}</strong>
+                </div>
+                <div className="model-info-row">
+                  <span>Key features</span>
+                  <strong>{modelInfo.keyFeatures.join(' · ')}</strong>
+                </div>
+                <div className="model-info-row">
+                  <span>Known limitation</span>
+                  <strong>{modelInfo.knownLimitations}</strong>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="drawer-section">

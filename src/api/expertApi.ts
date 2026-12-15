@@ -64,6 +64,11 @@ export interface TrainedModelInfo {
   family: string;
   threshold: number;
   summary: string;
+  trainingSet: string;
+  trainedAt: string;
+  keyFeatures: string[];
+  intendedUse: string;
+  knownLimitations: string;
 }
 
 export interface Prediction {
@@ -103,6 +108,17 @@ export const TRAINED_MODELS: TrainedModelInfo[] = [
     family: 'Gradient Boosted Trees',
     threshold: 0.5,
     summary: 'Primary production scoring model trained on historical retail loan outcomes.',
+    trainingSet: 'Retail Loan Portfolio 2022–2025 (18,400 labelled applications)',
+    trainedAt: '2026-11-18',
+    keyFeatures: [
+      'Debt-to-income ratio',
+      'Missed payments (12m)',
+      'Employment contract type',
+      'Loan-to-income multiple',
+    ],
+    intendedUse: 'Decision-support risk scoring for retail consumer & home-improvement loans.',
+    knownLimitations:
+      'May underweight irregular freelance income stability when debt ratio is borderline.',
   },
   {
     id: 'loan-risk-lgbm-v2.0',
@@ -111,6 +127,17 @@ export const TRAINED_MODELS: TrainedModelInfo[] = [
     family: 'Histogram Gradient Boosting',
     threshold: 0.52,
     summary: 'Candidate challenger model tuned for tighter debt-to-income sensitivity.',
+    trainingSet: 'Retail Loan Portfolio 2023–2026 (22,150 labelled applications)',
+    trainedAt: '2026-12-02',
+    keyFeatures: [
+      'Debt-to-income ratio',
+      'Monthly payment burden',
+      'Missed payments (12m)',
+      'Applicant age band',
+    ],
+    intendedUse: 'Challenger evaluation for stricter affordability screening.',
+    knownLimitations:
+      'Higher threshold (52%) can produce conservative denials for mid-income permanent staff.',
   },
   {
     id: 'loan-risk-logreg-v1.2',
@@ -119,8 +146,23 @@ export const TRAINED_MODELS: TrainedModelInfo[] = [
     family: 'Calibrated Logistic Regression',
     threshold: 0.5,
     summary: 'Interpretable linear baseline used for policy-alignment benchmarking.',
+    trainingSet: 'Baseline Policy-Aligned Cohort 2022–2025 (14,900 applications)',
+    trainedAt: '2026-10-25',
+    keyFeatures: [
+      'Debt-to-income ratio',
+      'Missed payments (12m)',
+      'Employment contract type',
+      'Loan duration',
+    ],
+    intendedUse: 'Linear interpretability benchmark and policy-consistency auditing.',
+    knownLimitations:
+      'Linear combination cannot capture non-linear interactions between high debt and short terms.',
   },
 ];
+
+export function getTrainedModelInfo(modelId: string): TrainedModelInfo | undefined {
+  return TRAINED_MODELS.find((model) => model.id === modelId);
+}
 export const CONFIDENCE_BANDS: { id: ConfidenceBand; label: string; hint: string }[] = [
   { id: 'high', label: 'High', hint: '≥ 80% confidence' },
   { id: 'medium', label: 'Medium', hint: '62–79% confidence' },

@@ -4,13 +4,16 @@ import { useExpertSession } from '../components/ExpertSessionContext';
 import { ExpertHeader } from '../components/ExpertHeader';
 import { AREA_PATHS, WorkspaceNav } from '../components/WorkspaceNav';
 import type { WorkspaceArea } from '../components/WorkspaceNav';
-import { ArrowRight, ShieldCheck, Sparkles, TrendUp } from '../components/Icons';
+import { ArrowRight, FileText, ShieldCheck, Sparkles, TrendUp } from '../components/Icons';
 import { EXPERT_TRACKS, trackQuery } from '../expertTracks';
 import type { ExpertSession } from '../auth';
+import { DatasetWorkbenchView } from '../components/DatasetWorkbenchView';
 import { PredictionsView } from '../components/PredictionsView';
 
 function areaFromPath(): WorkspaceArea {
   const path = window.location.pathname.replace(/\/+$/, '');
+  if (path === AREA_PATHS.datasets) return 'datasets';
+  if (path === AREA_PATHS.training) return 'training';
   if (path === AREA_PATHS.predictions) return 'predictions';
   if (path === AREA_PATHS.evaluation) return 'evaluation';
   return 'overview';
@@ -48,6 +51,15 @@ export function ExpertWorkspace() {
 
       <main className="container expert-main">
         {area === 'overview' && <OverviewPanel session={session} onNavigate={navigate} />}
+        {area === 'datasets' && <DatasetWorkbenchView />}
+        {area === 'training' && (
+          <AreaPlaceholder
+            icon={<TrendUp size={24} />}
+            title="Model Training"
+            body="The model training workbench is being connected next. It will allow configuring hyperparameters and launching training runs on preprocessed datasets."
+            onBack={() => navigate('overview')}
+          />
+        )}
         {area === 'predictions' && <PredictionsView session={session} />}
         {area === 'evaluation' && (
           <AreaPlaceholder
@@ -105,6 +117,34 @@ function OverviewPanel({
       </div>
 
       <div className="expert-cards">
+        <button type="button" className="expert-card" onClick={() => onNavigate('datasets')}>
+          <span className="expert-card-icon">
+            <FileText size={20} />
+          </span>
+          <span className="expert-card-kicker">Data management</span>
+          <h2>Datasets & Preprocessing</h2>
+          <p>
+            Analyze feature distributions, missing values, and class balance, then run preprocessing pipelines.
+          </p>
+          <span className="expert-card-action">
+            Open datasets <ArrowRight size={15} />
+          </span>
+        </button>
+
+        <button type="button" className="expert-card" onClick={() => onNavigate('training')}>
+          <span className="expert-card-icon">
+            <TrendUp size={20} />
+          </span>
+          <span className="expert-card-kicker">Model lifecycle</span>
+          <h2>Model Training</h2>
+          <p>
+            Configure algorithms, thresholds, and hyperparameters to train and compare candidate ML models.
+          </p>
+          <span className="expert-card-action">
+            Open training <ArrowRight size={15} />
+          </span>
+        </button>
+
         <button type="button" className="expert-card" onClick={() => onNavigate('predictions')}>
           <span className="expert-card-icon">
             <TrendUp size={20} />

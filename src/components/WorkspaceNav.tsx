@@ -1,12 +1,19 @@
 import type { ComponentType } from 'react';
 import { trackQuery } from '../expertTracks';
 import type { ExpertTrack } from '../expertTracks';
-import { ShieldCheck, Sparkles, TrendUp } from './Icons';
+import { FileText, ShieldCheck, Sparkles, TrendUp } from './Icons';
 
-export type WorkspaceArea = 'overview' | 'predictions' | 'evaluation';
+export type WorkspaceArea =
+  | 'overview'
+  | 'datasets'
+  | 'training'
+  | 'predictions'
+  | 'evaluation';
 
 export const AREA_PATHS: Record<WorkspaceArea, string> = {
   overview: '/expert',
+  datasets: '/expert/datasets',
+  training: '/expert/training',
   predictions: '/expert/predictions',
   evaluation: '/expert/evaluation',
 };
@@ -19,6 +26,8 @@ interface AreaDefinition {
 
 const AREAS: AreaDefinition[] = [
   { id: 'overview', label: 'Overview', icon: Sparkles },
+  { id: 'datasets', label: 'Datasets & Preprocessing', icon: FileText },
+  { id: 'training', label: 'Model Training', icon: TrendUp },
   { id: 'predictions', label: 'Predictions', icon: TrendUp },
   { id: 'evaluation', label: 'Evaluation', icon: ShieldCheck },
 ];

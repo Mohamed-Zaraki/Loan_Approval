@@ -20,6 +20,8 @@
 
 import { ANNUAL_INTEREST_RATE } from '../config';
 import { calculateMonthlyPayment } from '../utils/loan';
+import { getCustomTrainingRunsSync } from './aiWorkbenchApi';
+import type { TrainingRun } from './aiWorkbenchApi';
 import { ApiError } from './errors';
 
 export type PredictedClass = 'approved' | 'denied';
@@ -163,8 +165,51 @@ export const TRAINED_MODELS: TrainedModelInfo[] = [
   },
 ];
 
+export interface IntegrationDecision {
+  modelId: string;
+  modelName: string;
+  modelVersion: string;
+  status: 'approved' | 'blocked';
+  note: string;
+  decidedBy: string;
+  decidedAt: string;
+}
+
+function customRunToModelInfo(run: TrainingRun): TrainedModelInfo {
+  return {
+    id: run.id,
+    name: run.modelName,
+    version: run.version ?? 'candidate',
+    family:
+      run.algorithm === 'Neural Network (MLP)'
+        ? 'Feed-forward Neural Network (MLP)'
+        : run.algorithm,
+    threshold: run.threshold,
+    summary: `Candidate model trained in the AI workbench on ${run.datasetName}.`,
+    trainingSet: run.datasetName,
+    trainedAt: run.createdAt.slice(0, 10),
+    keyFeatures: [
+      'Debt-to-income ratio',
+      'Missed payments (12m)',
+      'Monthly income',
+      'Loan-to-income multiple',
+    ],
+    intendedUse: 'Candidate model staged for evaluation before any production promotion.',
+    knownLimitations:
+      'Metrics come from the frontend training simulation; validate against the held-out cohort before integration.',
+  };
+}
+
+/** All static reference models plus candidate runs trained in this browser. */
+export function getAllTrainedModelInfos(): TrainedModelInfo[] {
+  return [...TRAINED_MODELS, ...getCustomTrainingRunsSync().map(customRunToModelInfo)];
+}
+
 export function getTrainedModelInfo(modelId: string): TrainedModelInfo | undefined {
-  return TRAINED_MODELS.find((model) => model.id === modelId);
+  const staticModel = TRAINED_MODELS.find((model) => model.id === modelId);
+  if (staticModel) return staticModel;
+  const customRun = getCustomTrainingRunsSync().find((run) => run.id === modelId);
+  return customRun ? customRunToModelInfo(customRun) : undefined;
 }
 export const CONFIDENCE_BANDS: { id: ConfidenceBand; label: string; hint: string }[] = [
   { id: 'high', label: 'High', hint: '≥ 80% confidence' },
@@ -190,6 +235,7 @@ export const DOMAIN_MEANINGFULNESS_LABEL: Record<DomainMeaningfulness, string> =
 };
 
 const STORAGE_KEY = 'loanflow.expert.reviews.v1';
+const INTEGRATION_STORAGE_KEY = 'loanflow.expert.integration.v1';
 const RESPONSE_DELAY_MS = 520;
 const PREDICTION_COUNT = 64;
 const SCORED_BASE = Date.parse('2026-12-14T18:00:00Z');
@@ -326,78 +372,125 @@ function riskLogit(input: ScoredInput): number {
   );
 }
 
+function hashString(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function generatePrediction(
+  next: () => number,
+  model: Pick<TrainedModelInfo, 'id' | 'name' | 'version' | 'family' | 'threshold'>,
+  options: {
+    id: string;
+    applicationRef: string;
+    scoredAt: string;
+    labelled: boolean;
+    modelBias: number;
+  },
+): Prediction {
+  const employment = pick(next, EMPLOYMENTS);
+  const applicantName = `${pick(next, FIRST_NAMES)} ${pick(next, LAST_NAMES)}`;
+  const age = 22 + Math.floor(next() * 43);
+  const monthlyIncome = Math.max(1200, Math.round((1200 + next() * 4800) / 50) * 50);
+  const loanAmount = Math.max(5000, Math.round((5000 + next() * 45000) / 500) * 500);
+  const durationMonths = pick(next, DURATIONS);
+  const estimatedMonthlyPayment = calculateMonthlyPayment(
+    loanAmount,
+    ANNUAL_INTEREST_RATE,
+    durationMonths,
+  );
+  const existingMonthlyDebt = Math.round(monthlyIncome * (0.03 + next() * 0.3));
+  const debtRatio = (existingMonthlyDebt + estimatedMonthlyPayment) / monthlyIncome;
+
+  const input: ScoredInput = {
+    applicantName,
+    age,
+    job: pick(next, JOBS),
+    employment,
+    monthlyIncome,
+    existingMonthlyDebt,
+    loanAmount,
+    durationMonths,
+    estimatedMonthlyPayment,
+    debtRatio,
+    missedPayments: missedPayments(next),
+    purpose: pick(next, PURPOSES),
+  };
+
+  const approvedScore = sigmoid(riskLogit(input) + options.modelBias + gaussian(next) * 1.05);
+  const predictedClass: PredictedClass =
+    approvedScore >= model.threshold ? 'approved' : 'denied';
+
+  // The hidden label is correlated with the model input but not identical,
+  // so the evaluation set contains real disagreements to review.
+  const truthLogit = riskLogit(input) + gaussian(next) * 0.85;
+  let groundTruth: PredictedClass = truthLogit >= 0 ? 'approved' : 'denied';
+  if (next() < 0.04) {
+    groundTruth = groundTruth === 'approved' ? 'denied' : 'approved';
+  }
+
+  const confidence = Math.max(approvedScore, 1 - approvedScore);
+
+  return {
+    id: options.id,
+    applicationRef: options.applicationRef,
+    scoredAt: options.scoredAt,
+    modelId: model.id,
+    modelName: model.name,
+    modelVersion: model.version,
+    modelFamily: model.family,
+    predictedClass,
+    scores: {
+      approved: approvedScore,
+      denied: 1 - approvedScore,
+    },
+    confidence,
+    confidenceBand: confidenceBand(confidence),
+    threshold: model.threshold,
+    groundTruth: options.labelled ? groundTruth : null,
+    input,
+    review: null,
+  };
+}
+
 function buildPredictions(): Prediction[] {
   const next = mulberry32(0x5eed1234);
 
-  return Array.from({ length: PREDICTION_COUNT }, (_, index) => {
-    const employment = pick(next, EMPLOYMENTS);
-    const applicantName = `${pick(next, FIRST_NAMES)} ${pick(next, LAST_NAMES)}`;
-    const age = 22 + Math.floor(next() * 43);
-    const monthlyIncome = Math.max(1200, Math.round((1200 + next() * 4800) / 50) * 50);
-    const loanAmount = Math.max(5000, Math.round((5000 + next() * 45000) / 500) * 500);
-    const durationMonths = pick(next, DURATIONS);
-    const estimatedMonthlyPayment = calculateMonthlyPayment(
-      loanAmount,
-      ANNUAL_INTEREST_RATE,
-      durationMonths,
-    );
-    const existingMonthlyDebt = Math.round(monthlyIncome * (0.03 + next() * 0.3));
-    const debtRatio = (existingMonthlyDebt + estimatedMonthlyPayment) / monthlyIncome;
-
-    const input: ScoredInput = {
-      applicantName,
-      age,
-      job: pick(next, JOBS),
-      employment,
-      monthlyIncome,
-      existingMonthlyDebt,
-      loanAmount,
-      durationMonths,
-      estimatedMonthlyPayment,
-      debtRatio,
-      missedPayments: missedPayments(next),
-      purpose: pick(next, PURPOSES),
-    };
-
+  const base = Array.from({ length: PREDICTION_COUNT }, (_, index) => {
     const model = TRAINED_MODELS[index % TRAINED_MODELS.length];
     const modelBias =
       model.id === 'loan-risk-lgbm-v2.0' ? -0.14 : model.id === 'loan-risk-logreg-v1.2' ? 0.08 : 0;
-    const approvedScore = sigmoid(riskLogit(input) + modelBias + gaussian(next) * 1.05);
-    const predictedClass: PredictedClass =
-      approvedScore >= model.threshold ? 'approved' : 'denied';
-
-    // The hidden label is correlated with the model input but not identical,
-    // so the evaluation set contains real disagreements to review.
-    const truthLogit = riskLogit(input) + gaussian(next) * 0.85;
-    let groundTruth: PredictedClass = truthLogit >= 0 ? 'approved' : 'denied';
-    if (next() < 0.04) {
-      groundTruth = groundTruth === 'approved' ? 'denied' : 'approved';
-    }
-    const labelled = index % 16 !== 15;
-
-    const confidence = Math.max(approvedScore, 1 - approvedScore);
-
-    return {
+    return generatePrediction(next, model, {
       id: `PRED-2026-${String(1041 + index * 3)}`,
       applicationRef: `LF-2026-${String(2041 + index * 3)}`,
       scoredAt: new Date(SCORED_BASE - index * 5.4 * 60 * 60 * 1000).toISOString(),
-      modelId: model.id,
-      modelName: model.name,
-      modelVersion: model.version,
-      modelFamily: model.family,
-      predictedClass,
-      scores: {
-        approved: approvedScore,
-        denied: 1 - approvedScore,
-      },
-      confidence,
-      confidenceBand: confidenceBand(confidence),
-      threshold: model.threshold,
-      groundTruth: labelled ? groundTruth : null,
-      input,
-      review: null,
-    };
+      labelled: index % 16 !== 15,
+      modelBias,
+    });
   });
+
+  // Candidate models trained in the AI workbench get a deterministic batch of
+  // scored applications so they flow straight into Predictions and Evaluation.
+  const custom = getCustomTrainingRunsSync().flatMap((run) => {
+    const runNext = mulberry32(hashString(run.id));
+    const info = customRunToModelInfo(run);
+    const baseTime = Date.parse(run.createdAt) || Date.now();
+    return Array.from({ length: 8 }, (_, index) =>
+      generatePrediction(runNext, info, {
+        id: `PRED-${run.id}-${String(index + 1).padStart(2, '0')}`,
+        applicationRef: `LF-2026-${String(7001 + index * 3)}`,
+        scoredAt: new Date(baseTime - index * 90 * 60 * 1000).toISOString(),
+        labelled: index % 8 !== 7,
+        modelBias: run.algorithm === 'Neural Network (MLP)' ? -0.02 : 0,
+      }),
+    );
+  });
+
+  return [...base, ...custom];
 }
 
 const BASE_PREDICTIONS = buildPredictions();
@@ -490,9 +583,28 @@ function clonePrediction(prediction: Prediction): Prediction {
   };
 }
 
+function readIntegrationDecisions(): Record<string, IntegrationDecision> {
+  try {
+    const raw = window.localStorage.getItem(INTEGRATION_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, IntegrationDecision>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeIntegrationDecisions(decisions: Record<string, IntegrationDecision>): void {
+  try {
+    window.localStorage.setItem(INTEGRATION_STORAGE_KEY, JSON.stringify(decisions));
+  } catch {
+    // Ignore storage failures in demo mode.
+  }
+}
+
 function predictionsWithReviews(): Prediction[] {
   const stored = readStoredReviews();
-  return BASE_PREDICTIONS.map((prediction) => {
+  return buildPredictions().map((prediction) => {
     const review = stored[prediction.id] ?? prediction.review ?? SEEDED_REVIEWS[prediction.id] ?? null;
     return clonePrediction({ ...prediction, review });
   });
@@ -526,7 +638,7 @@ export const expertApi = {
       );
     }
 
-    const prediction = BASE_PREDICTIONS.find((item) => item.id === predictionId);
+    const prediction = buildPredictions().find((item) => item.id === predictionId);
     if (!prediction) throw new ApiError('This prediction no longer exists.', 404);
 
     const note = input.note.trim();
@@ -553,6 +665,38 @@ export const expertApi = {
     writeStoredReviews(stored);
 
     return clonePrediction({ ...prediction, review });
+  },
+
+  async getIntegrationDecision(modelId: string): Promise<IntegrationDecision | null> {
+    await delay(180);
+    return readIntegrationDecisions()[modelId] ?? null;
+  },
+
+  async saveIntegrationDecision(
+    modelId: string,
+    input: { status: IntegrationDecision['status']; note: string },
+    reviewer: string,
+  ): Promise<IntegrationDecision> {
+    await delay(360);
+    const info = getTrainedModelInfo(modelId);
+    if (!info) throw new ApiError('The selected model could not be found.', 404);
+    const note = input.note.trim();
+    if (input.status === 'blocked' && !note) {
+      throw new ApiError('Explain why this model is blocked from integration.', 422);
+    }
+    const decision: IntegrationDecision = {
+      modelId,
+      modelName: info.name,
+      modelVersion: info.version,
+      status: input.status,
+      note,
+      decidedBy: reviewer,
+      decidedAt: new Date().toISOString(),
+    };
+    const decisions = readIntegrationDecisions();
+    decisions[modelId] = decision;
+    writeIntegrationDecisions(decisions);
+    return decision;
   },
 };
 

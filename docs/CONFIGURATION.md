@@ -26,6 +26,11 @@ Copy-Item backend\.env.example backend\.env
 | `COOKIE_SAMESITE` | no | `lax` | `lax` for same-origin (default), `none` when the frontend is on another domain (requires `COOKIE_SECURE=true`), `strict` for maximum isolation. |
 | `CORS_ORIGINS` | only for split origins | `https://loanflow.example.com` | Comma-separated browser origins allowed to call the API. Unused when FastAPI serves the frontend itself. |
 | `FRONTEND_DIST` | only for single origin | `/app/dist` | Folder containing the built frontend. Defaults to the project `dist/` next to `backend/`; when `index.html` exists there, FastAPI serves the SPA and the API on the same origin. |
+| `DATASET_MAX_BYTES` | no | `10485760` | Largest accepted CSV upload in bytes (default 10 MB; minimum 1 KB). Larger uploads return `413`. |
+| `DATASET_UPLOAD_DIR` | no | `uploads/datasets` | Folder for uploaded CSV files. Relative paths resolve from `backend/`. Gitignored; files are stored under UUID names and never served. |
+| `MODEL_STORE_DIR` | no | `models_store` | Folder for trained model artifacts (`*.joblib`, `*.pt`). Relative paths resolve from `backend/`. Gitignored; the database keeps only the file name. |
+| `MAX_TRAIN_ROWS` | no | `20000` | Deterministic cap on the rows used by one training request (minimum 10). Bounds how long `POST /api/models/train` can occupy a worker. |
+| `TRAIN_SEED` | no | `42` | Seed shared by the stratified split and the estimators so training is reproducible. |
 
 Generate a secret:
 
@@ -34,6 +39,20 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 Never reuse a development secret in production.
+
+### Optional dependency: 1D-CNN (`CNN_1D`)
+
+`CNN_1D` training needs PyTorch. It is not in `requirements.txt` because the
+CPU wheel is large; install it only where the CNN is trained:
+
+```powershell
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+Without PyTorch the API still starts: `GET /api/models/algorithms` reports
+`CNN_1D` with `"available": false`, and a training request for it records a
+`FAILED` model row explaining that PyTorch is missing. Logistic regression and
+random forest are unaffected.
 
 ## Frontend variables (root `.env`)
 

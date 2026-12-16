@@ -57,6 +57,25 @@ export const EXPERT_TRACKS: Record<ExpertTrack, ExpertTrackDefinition> = {
 
 export const DEFAULT_EXPERT_TRACK: ExpertTrack = 'hybrid';
 
+export type ExpertArea =
+  | 'overview'
+  | 'datasets'
+  | 'training'
+  | 'predictions'
+  | 'evaluation'
+  | 'rules';
+
+/**
+ * Frontend RBAC matrix for workspace areas. Pure role tracks only receive the
+ * areas they are responsible for; the combined Domain + AI track can access
+ * all evidence areas.
+ */
+export const TRACK_AREA_ACCESS: Record<ExpertTrack, ExpertArea[]> = {
+  domain: ['overview', 'rules', 'predictions', 'evaluation'],
+  ai: ['overview', 'datasets', 'training', 'evaluation'],
+  hybrid: ['overview', 'datasets', 'training', 'predictions', 'evaluation', 'rules'],
+};
+
 export function isExpertTrack(value: string | null): value is ExpertTrack {
   return value === 'domain' || value === 'ai' || value === 'hybrid';
 }

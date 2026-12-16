@@ -1,11 +1,13 @@
-import { POLICY, ANNUAL_INTEREST_RATE } from '../config';
+import { ANNUAL_INTEREST_RATE } from '../config';
+import { getRulesSync } from '../api/rulesApi';
 import type {
   Assessment,
   EligibilityCheck,
   LoanApplicationInput,
   Recommendation,
 } from '../types';
-import { formatCurrency, formatPercent } from './format';
+import { formatCurrency } from './format';
+import { evaluateRulesAgainstMetrics } from './ruleEvaluation';
 
 export function calculateMonthlyPayment(
   principal: number,
@@ -37,61 +39,54 @@ export function assessLoan(input: LoanApplicationInput): Assessment {
   const residualIncome = monthlyIncome - totalDebt - monthlyPayment;
   const loanToIncome = monthlyIncome > 0 ? loanAmount / monthlyIncome : Infinity;
 
-  const checks: EligibilityCheck[] = [
-    {
-      id: 'age',
-      label: 'Age within policy range',
-      detail: `${applicant.age} years old · allowed range ${POLICY.minAge}–${POLICY.maxAge}`,
-      passed: applicant.age >= POLICY.minAge && applicant.age <= POLICY.maxAge,
-      severity: 'required',
-    },
-    {
-      id: 'income',
-      label: 'Income verified',
-      detail: incomeVerified
-        ? 'Supporting income document attached'
-        : 'No proof of income provided',
-      passed: incomeVerified,
-      severity: 'required',
-    },
-    {
-      id: 'ratio',
-      label: 'Debt-to-income within limit',
-      detail: `${formatPercent(debtRatio)} of monthly income · limit ${POLICY.maxDebtRatio * 100}%`,
-      passed: monthlyIncome > 0 && debtRatio <= POLICY.maxDebtRatio,
-      severity: 'required',
-    },
-    {
-      id: 'missed',
-      label: 'Repayment history',
-      detail: `${missedPayments} missed payment${missedPayments === 1 ? '' : 's'} · limit ${POLICY.maxMissedPayments}`,
-      passed: missedPayments <= POLICY.maxMissedPayments,
-      severity: 'required',
-    },
-    {
-      id: 'cdi',
-      label: 'Stable employment',
-      detail: applicant.hasCDI ? 'Permanent contract (CDI)' : 'No permanent contract',
-      passed: applicant.hasCDI,
-      severity: 'advisory',
-    },
-    {
+  const activeRules = getRulesSync();
+  const evaluatedRules = evaluateRulesAgainstMetrics(activeRules, {
+    age: applicant.age,
+    debtRatio,
+    missedPayments,
+    loanToIncome,
+    loanAmount,
+    loanDuration,
+    monthlyIncome,
+    savings,
+  });
+
+  const checks: EligibilityCheck[] = evaluatedRules.map(({ rule, passed, formattedCurrent, formattedThreshold }) => ({
+    id: rule.id,
+    label: rule.name,
+    detail: `${formattedCurrent} · rule ${rule.operator === 'lte' ? '≤' : '≥'} ${formattedThreshold} (${rule.metricLabel})`,
+    passed,
+    severity: rule.severity,
+  }));
+
+  checks.push({
+    id: 'income',
+    label: 'Income verified',
+    detail: incomeVerified
+      ? 'Supporting income document attached'
+      : 'No proof of income provided',
+    passed: incomeVerified,
+    severity: 'required',
+  });
+  checks.push({
+    id: 'cdi',
+    label: 'Stable employment',
+    detail: applicant.hasCDI ? 'Permanent contract (CDI)' : 'No permanent contract',
+    passed: applicant.hasCDI,
+    severity: 'advisory',
+  });
+  const hasActiveSavingsRule = activeRules.some(
+    (rule) => rule.active && rule.metricKey === 'savings',
+  );
+  if (!hasActiveSavingsRule) {
+    checks.push({
       id: 'savings',
       label: 'Savings buffer',
       detail: `${formatCurrency(savings)} saved · one installment is ${formatCurrency(monthlyPayment)}`,
       passed: monthlyPayment > 0 && savings >= monthlyPayment,
       severity: 'advisory',
-    },
-    {
-      id: 'lti',
-      label: 'Loan-to-income ratio',
-      detail: `${
-        Number.isFinite(loanToIncome) ? `${loanToIncome.toFixed(1)}×` : '—'
-      } monthly income · guide ≤ ${POLICY.maxLoanToIncome}×`,
-      passed: loanToIncome <= POLICY.maxLoanToIncome,
-      severity: 'advisory',
-    },
-  ];
+    });
+  }
 
   const requiredFailures = checks.filter((check) => check.severity === 'required' && !check.passed).length;
   const advisoryFailures = checks.filter((check) => check.severity === 'advisory' && !check.passed).length;

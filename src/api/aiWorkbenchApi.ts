@@ -45,10 +45,17 @@ export interface PreprocessingConfig {
   trainSplitPercent: number;
 }
 
+export type TrainingAlgorithm =
+  | 'XGBoost'
+  | 'LightGBM'
+  | 'Logistic Regression'
+  | 'Neural Network (MLP)';
+
 export interface TrainingRun {
   id: string;
   modelName: string;
-  algorithm: 'XGBoost' | 'LightGBM' | 'Logistic Regression';
+  version?: string;
+  algorithm: TrainingAlgorithm;
   datasetId: string;
   datasetName: string;
   threshold: number;
@@ -372,6 +379,18 @@ function writeJson<T>(key: string, value: T): void {
   }
 }
 
+/**
+ * Synchronous access to candidate training runs saved in this browser. The
+ * prediction and evaluation views use this so models trained in the AI
+ * workbench immediately appear there without a backend call.
+ */
+export function getCustomTrainingRunsSync(): TrainingRun[] {
+  const stored = readJson<TrainingRun[]>(TRAINING_STORAGE_KEY, []);
+  return Array.isArray(stored)
+    ? stored.filter((run) => run && typeof run.id === 'string' && typeof run.modelName === 'string')
+    : [];
+}
+
 export const aiWorkbenchApi = {
   async listDatasets(): Promise<DatasetInfo[]> {
     await delay(220);
@@ -465,15 +484,28 @@ export const aiWorkbenchApi = {
   }): Promise<TrainingRun> {
     await delay(520);
     const algoBonus =
-      input.algorithm === 'LightGBM' ? 0.018 : input.algorithm === 'XGBoost' ? 0.014 : -0.025;
-    const depthBonus = input.algorithm === 'Logistic Regression' ? 0 : Math.min(0.012, input.maxDepth * 0.0015);
+      input.algorithm === 'Neural Network (MLP)'
+        ? 0.022
+        : input.algorithm === 'LightGBM'
+          ? 0.018
+          : input.algorithm === 'XGBoost'
+            ? 0.014
+            : -0.025;
+    const depthBonus =
+      input.algorithm === 'Logistic Regression'
+        ? 0
+        : input.algorithm === 'Neural Network (MLP)'
+          ? Math.min(0.016, input.maxDepth * 0.0022)
+          : Math.min(0.012, input.maxDepth * 0.0015);
     const accuracy = Math.min(0.94, Math.max(0.79, 0.858 + algoBonus + depthBonus));
     const f1 = Math.min(0.95, accuracy + 0.009);
     const rocAuc = Math.min(0.97, accuracy + 0.052);
+    const parsedVersion = input.modelName.match(/\b(v\d+(?:\.\d+)*)\b/i)?.[1];
 
     const run: TrainingRun = {
       id: `RUN-2026-${Math.floor(200 + Math.random() * 799)}`,
       modelName: input.modelName.trim() || `LoanRisk-${input.algorithm}`,
+      version: parsedVersion ?? 'candidate',
       algorithm: input.algorithm,
       datasetId: input.datasetId,
       datasetName: input.datasetName,

@@ -1,4 +1,5 @@
 import type { ExpertSession } from '../auth';
+import { DEMO_ACCOUNTS, isDemoAccount } from '../demoAccounts';
 import { EXPERT_TRACKS, isExpertTrack } from '../expertTracks';
 import type { ExpertTrack } from '../expertTracks';
 import { ApiError } from './errors';
@@ -28,6 +29,11 @@ const credentials = {
   password: import.meta.env.VITE_EXPERT_PASSWORD ?? 'expert123',
 };
 
+/** Per-track demo accounts shown on the Expert sign-in screen. */
+export function getExpertDemoAccount(track: ExpertTrack) {
+  return DEMO_ACCOUNTS[track];
+}
+
 const model = {
   name: import.meta.env.VITE_EXPERT_MODEL_NAME ?? 'loan-risk',
   version: import.meta.env.VITE_EXPERT_MODEL_VERSION ?? 'v1.4',
@@ -51,9 +57,9 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-function buildSession(track: ExpertTrack): ExpertSession {
+function buildSession(track: ExpertTrack, email: string): ExpertSession {
   return {
-    email: credentials.email,
+    email,
     name: EXPERT_TRACKS[track].displayName,
     role: 'expert',
     track,
@@ -78,11 +84,16 @@ function readStored(): StoredSession | null {
 export const expertAuth = {
   async signIn(email: string, password: string, track: ExpertTrack): Promise<ExpertSession> {
     await delay(RESPONSE_DELAY_MS);
-    if (email.trim().toLowerCase() !== credentials.email || password !== credentials.password) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const dedicatedMatch = isDemoAccount(track, normalizedEmail, password);
+    const legacyMatch =
+      normalizedEmail === credentials.email && password === credentials.password;
+    if (!dedicatedMatch && !legacyMatch) {
       throw new ApiError('Incorrect email or password.', 401);
     }
+    const emailForSession = dedicatedMatch ? DEMO_ACCOUNTS[track].email : credentials.email;
     const stored: StoredSession = {
-      session: buildSession(track),
+      session: buildSession(track, emailForSession),
       expiresAt: Date.now() + SESSION_HOURS * 60 * 60 * 1000,
     };
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
@@ -110,7 +121,7 @@ export const expertAuth = {
       window.sessionStorage.removeItem(STORAGE_KEY);
       throw new ApiError('Expert session expired. Sign in again.', 401);
     }
-    const session = buildSession(track);
+    const session = buildSession(track, stored.session.email);
     window.sessionStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({ session, expiresAt: stored.expiresAt }),

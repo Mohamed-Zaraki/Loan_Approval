@@ -3,8 +3,9 @@
 // ======================================================================
 
 import type { Prediction } from '../api/expertApi';
-import { POLICY } from '../config';
+import { getRulesSync } from '../api/rulesApi';
 import { formatPercent } from './format';
+import { evaluateRulesAgainstMetrics } from './ruleEvaluation';
 
 export type RelevanceAlignment = 'aligned' | 'policy-conflict' | 'conservative-denial';
 
@@ -30,12 +31,27 @@ export function evaluateLoanApprovalRelevance(prediction: Prediction): LoanAppro
   const { input, predictedClass } = prediction;
   const loanToIncome = input.monthlyIncome > 0 ? input.loanAmount / input.monthlyIncome : Infinity;
 
-  const debtOk = input.debtRatio <= POLICY.maxDebtRatio;
-  const missedOk = input.missedPayments <= POLICY.maxMissedPayments;
-  const ltiOk = loanToIncome <= POLICY.maxLoanToIncome;
-  const ageOk = input.age >= POLICY.minAge && input.age <= POLICY.maxAge;
+  // Savings are not part of the scored prediction input, so savings rules are
+  // omitted from the prediction-vs-policy comparison.
+  const applicableRules = getRulesSync().filter((rule) => rule.metricKey !== 'savings');
+  const evaluatedRules = evaluateRulesAgainstMetrics(applicableRules, {
+    age: input.age,
+    debtRatio: input.debtRatio,
+    missedPayments: input.missedPayments,
+    loanToIncome,
+    loanAmount: input.loanAmount,
+    loanDuration: input.durationMonths,
+    monthlyIncome: input.monthlyIncome,
+    savings: 0,
+  });
 
-  const policyEligible = debtOk && missedOk && ltiOk && ageOk;
+  const failedRules = evaluatedRules.filter((item) => !item.passed);
+  const policyEligible = failedRules.length === 0;
+  const failedNames = failedRules
+    .slice(0, 3)
+    .map((item) => item.rule.name)
+    .join(', ');
+  const extraFailures = failedRules.length > 3 ? ` +${failedRules.length - 3} more` : '';
 
   let alignment: RelevanceAlignment;
   let alignmentLabel: string;
@@ -44,49 +60,26 @@ export function evaluateLoanApprovalRelevance(prediction: Prediction): LoanAppro
   if (predictedClass === 'approved' && policyEligible) {
     alignment = 'aligned';
     alignmentLabel = 'Aligned with lending policy';
-    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Approved and all core LoanFlow eligibility thresholds pass.`;
+    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Approved and all ${evaluatedRules.length} active LoanFlow eligibility rules pass.`;
   } else if (predictedClass === 'denied' && !policyEligible) {
     alignment = 'aligned';
     alignmentLabel = 'Aligned with lending policy';
-    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Denied, matching one or more breached LoanFlow policy thresholds.`;
+    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Denied, matching ${failedRules.length} breached active LoanFlow rule${failedRules.length === 1 ? '' : 's'}: ${failedNames}${extraFailures}.`;
   } else if (predictedClass === 'approved' && !policyEligible) {
     alignment = 'policy-conflict';
     alignmentLabel = 'Policy conflict — review required';
-    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Approved despite breached LoanFlow policy rules. Do not rely on this score without manual underwriting.`;
+    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Approved despite ${failedRules.length} breached active LoanFlow rule${failedRules.length === 1 ? '' : 's'}: ${failedNames}${extraFailures}. Do not rely on this score without manual underwriting.`;
   } else {
     alignment = 'conservative-denial';
     alignmentLabel = 'Conservative denial vs policy';
-    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Denied even though core policy thresholds pass; check risk signals below for borderline affordability.`;
+    summary = `${prediction.modelName} (${prediction.modelVersion}) predicts Denied even though all ${evaluatedRules.length} active LoanFlow eligibility rules pass; check the risk signals below for borderline affordability.`;
   }
 
-  const signals: RelevanceSignal[] = [
-    {
-      label: 'Debt-to-income ratio',
-      detail: `${formatPercent(input.debtRatio)} (policy ceiling ${formatPercent(POLICY.maxDebtRatio, 0)})`,
-      tone: debtOk ? (input.debtRatio <= 0.32 ? 'positive' : 'neutral') : 'risk',
-    },
-    {
-      label: 'Repayment history',
-      detail:
-        input.missedPayments === 0
-          ? 'No missed payments'
-          : `${input.missedPayments} missed payment${input.missedPayments === 1 ? '' : 's'} (max ${POLICY.maxMissedPayments})`,
-      tone: input.missedPayments === 0 ? 'positive' : missedOk ? 'neutral' : 'risk',
-    },
-    {
-      label: 'Employment stability',
-      detail: input.employment,
-      tone:
-        input.employment === 'Permanent contract' || input.employment === 'Civil servant'
-          ? 'positive'
-          : 'neutral',
-    },
-    {
-      label: 'Loan-to-income multiple',
-      detail: `${loanToIncome.toFixed(1)}× monthly income (max ${POLICY.maxLoanToIncome}×)`,
-      tone: ltiOk ? 'neutral' : 'risk',
-    },
-  ];
+  const signals: RelevanceSignal[] = evaluatedRules.map((item) => ({
+    label: item.rule.name,
+    detail: `${item.formattedCurrent} vs ${item.rule.operator === 'lte' ? '≤' : '≥'} ${item.formattedThreshold} · ${item.rule.severity}`,
+    tone: item.passed ? (item.rule.severity === 'required' ? 'positive' : 'neutral') : 'risk',
+  }));
 
   return {
     policyEligible,

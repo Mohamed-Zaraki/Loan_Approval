@@ -4,13 +4,24 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { RULE_CATEGORY_LABEL, rulesApi } from '../api/rulesApi';
-import type { LoanEligibilityRule, RuleCategory, RuleSeverity } from '../api/rulesApi';
+import {
+  RULE_CATEGORY_LABEL,
+  RULE_METRIC_DEFAULTS,
+  RULE_METRIC_LABEL,
+  rulesApi,
+} from '../api/rulesApi';
+import type {
+  CreateRuleInput,
+  LoanEligibilityRule,
+  RuleCategory,
+  RuleMetricKey,
+  RuleSeverity,
+} from '../api/rulesApi';
 import { canManageLoanRules } from '../auth';
 import type { ExpertSession } from '../auth';
 import { formatDateTime } from '../utils/format';
 import { summarizeRuleCondition } from '../utils/ruleConditionSummary';
-import { Field, SelectInput, Switch, TextInput } from './Fields';
+import { Field, SelectInput, Switch, TextArea, TextInput } from './Fields';
 import { AlertTriangle, Check, Lock, Search, ShieldCheck } from './Icons';
 import { Toast, useToast } from './Toast';
 
@@ -22,6 +33,45 @@ type ViewMode = 'cards' | 'table';
 function formatRuleValue(rule: LoanEligibilityRule): string {
   const formatted = rule.value.toLocaleString('en-IE');
   return rule.unit === '%' ? `${formatted}%` : `${formatted} ${rule.unit}`;
+}
+
+interface NewRuleDraft {
+  code: string;
+  name: string;
+  description: string;
+  category: RuleCategory;
+  metricKey: RuleMetricKey;
+  operator: 'lte' | 'gte';
+  metricLabel: string;
+  unit: string;
+  value: string;
+  minValue: string;
+  maxValue: string;
+  step: string;
+  severity: RuleSeverity;
+  active: boolean;
+  auditNote: string;
+}
+
+function emptyNewRuleDraft(): NewRuleDraft {
+  const meta = RULE_METRIC_DEFAULTS.debtRatio;
+  return {
+    code: '',
+    name: '',
+    description: '',
+    category: meta.category,
+    metricKey: 'debtRatio',
+    operator: 'lte',
+    metricLabel: meta.metricLabel,
+    unit: meta.unit,
+    value: '',
+    minValue: String(meta.minValue),
+    maxValue: String(meta.maxValue),
+    step: String(meta.step),
+    severity: 'required',
+    active: true,
+    auditNote: '',
+  };
 }
 
 export function LoanRulesView({ session }: { session: ExpertSession }) {
@@ -39,6 +89,9 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
   const [draftSeverity, setDraftSeverity] = useState<RuleSeverity>('required');
   const [draftActive, setDraftActive] = useState(true);
   const [draftNote, setDraftNote] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [newRule, setNewRule] = useState<NewRuleDraft>(() => emptyNewRuleDraft());
+  const [createError, setCreateError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -125,9 +178,70 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
       const reset = await rulesApi.resetRules(session);
       setRules(reset);
       setEditingId(null);
+      setCreating(false);
       show('Restored baseline LoanFlow eligibility policy.');
     } catch (error) {
       show(error instanceof Error ? error.message : 'Could not reset rules.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function changeMetric(metricKey: RuleMetricKey) {
+    const meta = RULE_METRIC_DEFAULTS[metricKey];
+    setNewRule((current) => ({
+      ...current,
+      metricKey,
+      category: meta.category,
+      metricLabel: meta.metricLabel,
+      unit: meta.unit,
+      minValue: String(meta.minValue),
+      maxValue: String(meta.maxValue),
+      step: String(meta.step),
+      value: '',
+    }));
+    setCreateError(null);
+  }
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    setCreateError(null);
+    const numericFields = [newRule.value, newRule.minValue, newRule.maxValue, newRule.step];
+    if (numericFields.some((value) => value.trim() === '')) {
+      setCreateError('Complete the threshold, minimum, maximum and step values.');
+      return;
+    }
+    const input: CreateRuleInput = {
+      code: newRule.code,
+      name: newRule.name,
+      description: newRule.description,
+      category: newRule.category,
+      metricKey: newRule.metricKey,
+      operator: newRule.operator,
+      metricLabel: newRule.metricLabel,
+      unit: newRule.unit,
+      value: Number(newRule.value),
+      minValue: Number(newRule.minValue),
+      maxValue: Number(newRule.maxValue),
+      step: Number(newRule.step),
+      severity: newRule.severity,
+      active: newRule.active,
+      auditNote: newRule.auditNote,
+    };
+    if (Number.isNaN(input.value) || Number.isNaN(input.minValue) || Number.isNaN(input.maxValue)) {
+      setCreateError('Enter valid numeric values for the rule.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await rulesApi.createRule(session, input);
+      setRules(updated);
+      setCreating(false);
+      setNewRule(emptyNewRuleDraft());
+      show(`Created ${input.code.trim().toUpperCase()} (${input.name.trim()}).`);
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : 'Could not create rule.');
     } finally {
       setSaving(false);
     }
@@ -156,7 +270,8 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
         <h1>Loan eligibility rules</h1>
         <p className="expert-lede">
           Configure LoanFlow’s lending thresholds, rule severity, and policy status. Access is
-          restricted to verified Domain Expert sessions.
+          restricted to verified Domain Expert sessions. Active rules are applied dynamically to
+          applicant and reviewer assessments and to prediction-policy comparisons.
         </p>
         <dl className="expert-facts">
           <div>
@@ -177,6 +292,246 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
           </div>
         </dl>
       </header>
+
+      {creating && (
+        <form
+          className="panel rule-edit-form create-rule-form"
+          onSubmit={(event) => void handleCreate(event)}
+          noValidate
+        >
+          <div className="drawer-section-head">
+            <div>
+              <h2>Create eligibility rule</h2>
+              <p className="workbench-desc">
+                New active rules are immediately included in LoanFlow eligibility assessments.
+              </p>
+            </div>
+            <span className="pill">Dynamic policy</span>
+          </div>
+
+          <div className="detail-grid">
+            <Field label="Rule code" htmlFor="new-rule-code" hint="Unique code, e.g. POL-10.">
+              <TextInput
+                id="new-rule-code"
+                placeholder="POL-10"
+                value={newRule.code}
+                onChange={(event) => {
+                  setNewRule((current) => ({ ...current, code: event.target.value }));
+                  setCreateError(null);
+                }}
+              />
+            </Field>
+
+            <Field label="Rule name" htmlFor="new-rule-name">
+              <TextInput
+                id="new-rule-name"
+                placeholder="e.g. Maximum debt-to-income ratio"
+                value={newRule.name}
+                onChange={(event) => {
+                  setNewRule((current) => ({ ...current, name: event.target.value }));
+                  setCreateError(null);
+                }}
+              />
+            </Field>
+
+            <Field label="Category" htmlFor="new-rule-category">
+              <SelectInput
+                id="new-rule-category"
+                value={newRule.category}
+                onChange={(event) =>
+                  setNewRule((current) => ({
+                    ...current,
+                    category: event.target.value as RuleCategory,
+                  }))
+                }
+              >
+                {(Object.keys(RULE_CATEGORY_LABEL) as RuleCategory[]).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {RULE_CATEGORY_LABEL[cat]}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+
+            <Field
+              label="Evaluated metric"
+              htmlFor="new-rule-metric"
+              hint="Determines how the rule is computed during eligibility checks."
+            >
+              <SelectInput
+                id="new-rule-metric"
+                value={newRule.metricKey}
+                onChange={(event) => changeMetric(event.target.value as RuleMetricKey)}
+              >
+                {(Object.keys(RULE_METRIC_LABEL) as RuleMetricKey[]).map((metric) => (
+                  <option key={metric} value={metric}>
+                    {RULE_METRIC_LABEL[metric]}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+
+            <Field label="Comparison" htmlFor="new-rule-operator">
+              <SelectInput
+                id="new-rule-operator"
+                value={newRule.operator}
+                onChange={(event) =>
+                  setNewRule((current) => ({
+                    ...current,
+                    operator: event.target.value as 'lte' | 'gte',
+                  }))
+                }
+              >
+                <option value="lte">≤ Maximum (value must not exceed threshold)</option>
+                <option value="gte">≥ Minimum (value must reach threshold)</option>
+              </SelectInput>
+            </Field>
+
+            <Field label="Threshold value" htmlFor="new-rule-value">
+              <TextInput
+                id="new-rule-value"
+                type="number"
+                step="any"
+                value={newRule.value}
+                onChange={(event) => {
+                  setNewRule((current) => ({ ...current, value: event.target.value }));
+                  setCreateError(null);
+                }}
+              />
+            </Field>
+
+            <Field label="Minimum allowed threshold" htmlFor="new-rule-min">
+              <TextInput
+                id="new-rule-min"
+                type="number"
+                step="any"
+                value={newRule.minValue}
+                onChange={(event) => {
+                  setNewRule((current) => ({ ...current, minValue: event.target.value }));
+                  setCreateError(null);
+                }}
+              />
+            </Field>
+
+            <Field label="Maximum allowed threshold" htmlFor="new-rule-max">
+              <TextInput
+                id="new-rule-max"
+                type="number"
+                step="any"
+                value={newRule.maxValue}
+                onChange={(event) => {
+                  setNewRule((current) => ({ ...current, maxValue: event.target.value }));
+                  setCreateError(null);
+                }}
+              />
+            </Field>
+
+            <Field label="Step" htmlFor="new-rule-step">
+              <TextInput
+                id="new-rule-step"
+                type="number"
+                step="any"
+                min="0"
+                value={newRule.step}
+                onChange={(event) => setNewRule((current) => ({ ...current, step: event.target.value }))}
+              />
+            </Field>
+
+            <Field label="Metric label" htmlFor="new-rule-metric-label">
+              <TextInput
+                id="new-rule-metric-label"
+                value={newRule.metricLabel}
+                onChange={(event) =>
+                  setNewRule((current) => ({ ...current, metricLabel: event.target.value }))
+                }
+              />
+            </Field>
+
+            <Field label="Unit" htmlFor="new-rule-unit">
+              <TextInput
+                id="new-rule-unit"
+                value={newRule.unit}
+                onChange={(event) =>
+                  setNewRule((current) => ({ ...current, unit: event.target.value }))
+                }
+              />
+            </Field>
+
+            <Field label="Severity" htmlFor="new-rule-severity">
+              <SelectInput
+                id="new-rule-severity"
+                value={newRule.severity}
+                onChange={(event) =>
+                  setNewRule((current) => ({
+                    ...current,
+                    severity: event.target.value as RuleSeverity,
+                  }))
+                }
+              >
+                <option value="required">Required (hard eligibility check)</option>
+                <option value="advisory">Advisory (manual review flag)</option>
+              </SelectInput>
+            </Field>
+          </div>
+
+          <Field label="Rule description" htmlFor="new-rule-description">
+            <TextArea
+              id="new-rule-description"
+              rows={2}
+              value={newRule.description}
+              placeholder="Explain what this rule checks and why it matters."
+              onChange={(event) =>
+                setNewRule((current) => ({ ...current, description: event.target.value }))
+              }
+            />
+          </Field>
+
+          <Field label="Policy audit note" htmlFor="new-rule-note">
+            <TextInput
+              id="new-rule-note"
+              value={newRule.auditNote}
+              placeholder="Reason for introducing this rule."
+              onChange={(event) =>
+                setNewRule((current) => ({ ...current, auditNote: event.target.value }))
+              }
+            />
+          </Field>
+
+          <Switch
+            id="new-rule-active"
+            checked={newRule.active}
+            onChange={(checked) => setNewRule((current) => ({ ...current, active: checked }))}
+            label="Rule active in eligibility engine"
+            description="Active rules are evaluated immediately across the frontend assessments."
+          />
+
+          {createError && (
+            <p className="form-error" role="alert">
+              <AlertTriangle size={15} />
+              {createError}
+            </p>
+          )}
+
+          <div className="review-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setCreating(false);
+                setCreateError(null);
+                setNewRule(emptyNewRuleDraft());
+              }}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
+              {saving ? <span className="spinner" /> : <Check size={14} />}
+              {saving ? 'Creating…' : 'Create rule'}
+            </button>
+          </div>
+        </form>
+      )}
 
       <div className="panel toolbar expert-toolbar">
         <div className="search-box">
@@ -251,6 +606,19 @@ export function LoanRulesView({ session }: { session: ExpertSession }) {
             Table
           </button>
         </div>
+
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => {
+            setCreating(true);
+            setEditingId(null);
+            setCreateError(null);
+          }}
+          disabled={saving}
+        >
+          New rule
+        </button>
 
         <button
           type="button"

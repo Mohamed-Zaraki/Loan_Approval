@@ -51,7 +51,8 @@ export type TrainingAlgorithm =
   | 'XGBoost'
   | 'LightGBM'
   | 'Logistic Regression'
-  | 'Neural Network (MLP)';
+  | 'Neural Network (MLP)'
+  | 'CNN_1D';
 
 export interface TrainingRun {
   id: string;

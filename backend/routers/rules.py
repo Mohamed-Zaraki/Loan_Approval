@@ -11,7 +11,10 @@ from security import require_role
 
 router = APIRouter(prefix="/api/rules", tags=["rules"])
 
-EDITOR_ROLES = ("DOMAIN_EXPERT", "DOMAIN_AI_EXPERT", "ADMIN")
+# Eligibility rules are managed only by Domain Experts and Admins.
+# Combined Domain + AI Expert (hybrid) sessions are refused, matching the
+# frontend RBAC in src/auth.ts (canManageLoanRules) and src/expertTracks.ts.
+EDITOR_ROLES = ("DOMAIN_EXPERT", "ADMIN")
 
 RULE_SELECT = """SELECT r.rule_id, r.code, r.name, r.description, r.field, r.operator,
  r.value, r.unit, r.severity, r.is_active, r.is_system, r.audit_note,

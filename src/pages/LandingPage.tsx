@@ -24,38 +24,38 @@ interface WorkspaceLink {
 
 const WORKSPACES: WorkspaceLink[] = [
   {
-    code: 'Domain_EXPERT',
-    hint: 'Judge predictions against lending policy',
-    tone: 'indigo',
-    icon: Briefcase,
-    view: 'expert',
-    path: '/expert?track=domain',
-  },
-  {
-    code: 'USER',
+    code: 'APPLICANT',
     hint: 'Apply for a loan and track the decision',
     tone: 'teal',
     icon: User,
     view: 'client',
   },
   {
-    code: 'IT-ADMIN',
-    hint: 'Manage the application queue and decisions',
+    code: 'ADMINISTRATOR',
+    hint: 'Review applications and record decisions',
     tone: 'amber',
     icon: ShieldCheck,
     view: 'manager',
   },
   {
+    code: 'DOMAIN-EXPERT',
+    hint: 'Review applications against policy and manage eligibility rules',
+    tone: 'indigo',
+    icon: Briefcase,
+    view: 'expert',
+    path: '/expert?track=domain',
+  },
+  {
     code: 'AI-EXPERT',
-    hint: 'Review model metrics and failure cases',
+    hint: 'Explore datasets, train and evaluate models',
     tone: 'violet',
     icon: Cpu,
     view: 'expert',
     path: '/expert?track=ai',
   },
   {
-    code: 'D_EXPERT+AI',
-    hint: 'Business judgement and model evidence together',
+    code: 'DOMAIN-AI-EXPERT',
+    hint: 'Review predictions, compare with policy rules and validate',
     tone: 'blue',
     icon: Layers,
     view: 'expert',
@@ -116,7 +116,7 @@ export function LandingPage({
             <div className="role-picker-head">
               <span className="role-kicker">Choose your workspace</span>
               <h2>Five doors, one platform.</h2>
-              <p>Every role signs in to the view built for it.</p>
+              <p>Every role opens the view built for it.</p>
             </div>
 
             <div className="role-cards">
@@ -185,7 +185,7 @@ export function LandingPage({
             className="link-btn"
             onClick={() => onNavigate('expert', '/expert?track=hybrid')}
           >
-            AI expert workspace
+            Domain AI Expert workspace
           </button>
         </span>
       </footer>

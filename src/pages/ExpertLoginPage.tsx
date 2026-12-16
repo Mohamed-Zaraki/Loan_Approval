@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError } from '../api/errors';
+import { getExpertDemoAccount } from '../api/expertAuth';
 import { expertIdentity } from '../api/expertAuth';
 import { signInExpert, validateExpertLogin } from '../auth';
+import { DemoCredentials } from '../components/DemoCredentials';
 import type { ExpertLoginErrors, ExpertSession } from '../auth';
 import { EXPERT_TRACKS } from '../expertTracks';
 import type { ExpertTrack } from '../expertTracks';
@@ -35,6 +37,7 @@ export function ExpertLoginPage({ track, onSignIn, notice }: ExpertLoginPageProp
 
   const { model } = expertIdentity;
   const definition = EXPERT_TRACKS[track];
+  const demoAccount = getExpertDemoAccount(track);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,7 +63,7 @@ export function ExpertLoginPage({ track, onSignIn, notice }: ExpertLoginPageProp
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setFormError('Incorrect email or password.');
-      } else if (error instanceof ApiError) {
+      } else if (error instanceof ApiError && error.status !== 0) {
         setFormError(error.message);
       } else {
         setFormError('Could not sign in. Check your connection and try again.');
@@ -131,6 +134,16 @@ export function ExpertLoginPage({ track, onSignIn, notice }: ExpertLoginPageProp
             </div>
           )}
 
+          <DemoCredentials
+            account={demoAccount}
+            onFill={() => {
+              setEmail(demoAccount.email);
+              setPassword(demoAccount.password);
+              setFieldErrors({});
+              setFormError(null);
+            }}
+          />
+
           <form className="login-form" onSubmit={handleSubmit} noValidate>
             <Field label="Work email" htmlFor="expertEmail" error={fieldErrors.email}>
               <TextInput
@@ -196,8 +209,8 @@ export function ExpertLoginPage({ track, onSignIn, notice }: ExpertLoginPageProp
           </form>
 
           <p className="login-footnote">
-            <Lock size={13} /> Access is limited to the expert role. Client and manager accounts
-            are refused at this door.
+            <Lock size={13} /> Demo access works locally for this role. Client and administrator
+            accounts are refused at this door.
           </p>
 
           <a className="login-back" href="/">

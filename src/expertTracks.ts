@@ -73,7 +73,7 @@ export type ExpertArea =
 export const TRACK_AREA_ACCESS: Record<ExpertTrack, ExpertArea[]> = {
   domain: ['overview', 'rules', 'predictions', 'evaluation'],
   ai: ['overview', 'datasets', 'training', 'evaluation'],
-  hybrid: ['overview', 'datasets', 'training', 'predictions', 'evaluation', 'rules'],
+  hybrid: ['overview', 'datasets', 'training', 'predictions', 'evaluation'],
 };
 
 export function isExpertTrack(value: string | null): value is ExpertTrack {

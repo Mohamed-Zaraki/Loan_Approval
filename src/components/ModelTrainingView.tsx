@@ -170,7 +170,9 @@ export function ModelTrainingView() {
                         ? 'LoanRisk-LightGBM v2.1'
                         : next === 'Neural Network (MLP)'
                           ? 'LoanRisk-NeuralNet v1.0'
-                          : 'LoanRisk-LogReg v1.3',
+                          : next === 'CNN_1D'
+                            ? 'LoanRisk-CNN v1.0'
+                            : 'LoanRisk-LogReg v1.3',
                   );
                 }}
               >

@@ -146,7 +146,13 @@ def list_algorithms(staff: dict = Depends(require_role(*MODEL_ROLES))):
     """Algorithms the AI Expert can train from the workspace."""
     return {
         "items": [
-            {"algorithm": code, "label": label, "family": "supervised"}
+            {
+                "algorithm": code,
+                "label": label,
+                "family": "supervised",
+                # CNN_1D needs the optional PyTorch dependency.
+                "available": code != "CNN_1D" or training.torch_available(),
+            }
             for code, label in training.ALGORITHMS.items()
         ]
     }
@@ -217,27 +223,39 @@ def train_models(payload: TrainIn, staff: dict = Depends(require_role(*MODEL_ROL
                 "maxTrainRows": training.max_train_rows(),
             }
             try:
-                trained = training.train_supervised(prepared, algorithm)
-                artifact = f"{uuid.uuid4().hex}_{algorithm.lower()}.joblib"
-                target_path = directory / artifact
-                joblib.dump(trained["pipeline"], target_path)
+                target_path: Path | None = None
+                trained = training.train_supervised(
+                    prepared, algorithm, artifact_dir=directory
+                )
+                if trained.get("artifact_path"):
+                    # The estimator saved its own artifact (CNN state dict).
+                    target_path = Path(trained["artifact_path"])
+                    artifact = target_path.name
+                else:
+                    artifact = f"{uuid.uuid4().hex}_{algorithm.lower()}.joblib"
+                    target_path = directory / artifact
+                    joblib.dump(trained["pipeline"], target_path)
                 stored_files.append(target_path)
                 config["hyperparameters"] = trained["hyperparameters"]
                 cursor.execute(
                     """UPDATE models
                        SET status='TRAINED', metrics=%s, config=%s,
-                           explainability=%s, artifact_path=%s,
-                           error_message=NULL, trained_at=UTC_TIMESTAMP()
+                           explainability=%s, epoch_history=%s,
+                           artifact_path=%s, error_message=NULL,
+                           trained_at=UTC_TIMESTAMP()
                        WHERE model_id=%s""",
                     (
                         json.dumps(trained["metrics"]),
                         json.dumps(config),
                         json.dumps(trained["explainability"]),
+                        json.dumps(trained.get("epoch_history")),
                         artifact,
                         model_id,
                     ),
                 )
             except Exception as exc:  # noqa: BLE001 - report, do not abort siblings
+                if target_path is not None:
+                    target_path.unlink(missing_ok=True)
                 message = (str(exc) or exc.__class__.__name__)[:480]
                 cursor.execute(
                     """UPDATE models

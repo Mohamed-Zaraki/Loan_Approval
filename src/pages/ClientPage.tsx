@@ -20,8 +20,9 @@ import {
   ID_NUMBER_DIGITS,
   LOAN_DURATIONS,
   LOAN_PURPOSES,
-  POLICY,
 } from '../config';
+import { getEffectivePolicySync } from '../api/rulesApi';
+import type { EffectivePolicy } from '../api/rulesApi';
 import type {
   Assessment,
   IncomeDocument,
@@ -152,7 +153,7 @@ function formToInput(form: FormState): LoanApplicationInput {
   };
 }
 
-function validateStep(step: number, form: FormState): FormErrors {
+function validateStep(step: number, form: FormState, policy: EffectivePolicy): FormErrors {
   const errors: FormErrors = {};
 
   if (step === 1) {
@@ -170,10 +171,10 @@ function validateStep(step: number, form: FormState): FormErrors {
       errors.dateOfBirth = 'Enter the applicant’s date of birth.';
     } else if (age === null) {
       errors.dateOfBirth = 'Enter a valid date of birth.';
-    } else if (age < POLICY.minAge) {
-      errors.dateOfBirth = `Applicants must be at least ${POLICY.minAge} years old.`;
-    } else if (age > POLICY.maxValidationAge) {
-      errors.dateOfBirth = `Applicants must be ${POLICY.maxValidationAge} or younger.`;
+    } else if (age < policy.minAge) {
+      errors.dateOfBirth = `Applicants must be at least ${policy.minAge} years old.`;
+    } else if (age > policy.maxValidationAge) {
+      errors.dateOfBirth = `Applicants must be ${policy.maxValidationAge} or younger.`;
     }
 
     if (!form.job.trim()) errors.job = 'Enter the applicant’s occupation.';
@@ -195,14 +196,14 @@ function validateStep(step: number, form: FormState): FormErrors {
 
   if (step === 3) {
     const amount = toNumber(form.loanAmount);
-    if (amount < POLICY.minLoanAmount) {
-      errors.loanAmount = `Minimum request is ${formatCurrency(POLICY.minLoanAmount)}.`;
-    } else if (amount > POLICY.maxLoanAmount) {
-      errors.loanAmount = `Maximum request is ${formatCurrency(POLICY.maxLoanAmount)}.`;
+    if (amount < policy.minLoanAmount) {
+      errors.loanAmount = `Minimum request is ${formatCurrency(policy.minLoanAmount)}.`;
+    } else if (amount > policy.maxLoanAmount) {
+      errors.loanAmount = `Maximum request is ${formatCurrency(policy.maxLoanAmount)}.`;
     }
 
     const duration = toNumber(form.loanDuration);
-    if (duration < POLICY.minDuration || duration > POLICY.maxDuration) {
+    if (duration < policy.minDuration || duration > policy.maxDuration) {
       errors.loanDuration = 'Choose a valid loan term.';
     }
 
@@ -236,6 +237,7 @@ export function ClientPage() {
 
   const input = useMemo(() => formToInput(form), [form]);
   const assessment = useMemo(() => assessLoan(input), [input]);
+  const policy = getEffectivePolicySync();
 
   const refreshMine = useCallback(async () => {
     const ids = getRememberedApplicationIds();
@@ -275,7 +277,7 @@ export function ClientPage() {
   }
 
   function goNext() {
-    const nextErrors = validateStep(step, form);
+    const nextErrors = validateStep(step, form, policy);
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       show('Please fix the highlighted fields.', 'error');
@@ -305,9 +307,9 @@ export function ClientPage() {
     event.preventDefault();
     if (submitting) return;
 
-    const stepOneErrors = validateStep(1, form);
-    const stepTwoErrors = validateStep(2, form);
-    const stepThreeErrors = validateStep(3, form);
+    const stepOneErrors = validateStep(1, form, policy);
+    const stepTwoErrors = validateStep(2, form, policy);
+    const stepThreeErrors = validateStep(3, form, policy);
 
     if (
       Object.keys(stepOneErrors).length > 0 ||
@@ -528,7 +530,7 @@ export function ClientPage() {
                         label="Date of birth"
                         htmlFor="dateOfBirth"
                         error={errors.dateOfBirth}
-                        hint={`Applicants must be ${POLICY.minAge}–${POLICY.maxValidationAge} years old.`}
+                        hint={`Applicants must be at least ${policy.minAge} years old.`}
                       >
                         <TextInput
                           id="dateOfBirth"
@@ -689,7 +691,8 @@ export function ClientPage() {
                       <Info size={16} />
                       <span>
                         Your debt-to-income ratio is calculated with the estimated installment of
-                        this new loan. A ratio under {POLICY.maxDebtRatio * 100}% is required by policy.
+                        this new loan. A ratio under {policy.maxDebtRatio * 100}% is required by the
+                        active policy rules.
                       </span>
                     </div>
                   </div>
@@ -705,8 +708,8 @@ export function ClientPage() {
                         <MoneyInput
                           id="loanAmount"
                           placeholder="0"
-                          min={POLICY.minLoanAmount}
-                          max={POLICY.maxLoanAmount}
+                          min={policy.minLoanAmount}
+                          max={policy.maxLoanAmount}
                           step={500}
                           value={form.loanAmount}
                           invalid={Boolean(errors.loanAmount)}
@@ -809,7 +812,7 @@ export function ClientPage() {
             </section>
 
             <aside className="summary-wrap">
-              <SummaryCard form={form} assessment={assessment} />
+              <SummaryCard form={form} assessment={assessment} policy={policy} />
             </aside>
           </div>
           )}
@@ -821,7 +824,15 @@ export function ClientPage() {
   );
 }
 
-function SummaryCard({ form, assessment }: { form: FormState; assessment: Assessment }) {
+function SummaryCard({
+  form,
+  assessment,
+  policy,
+}: {
+  form: FormState;
+  assessment: Assessment;
+  policy: EffectivePolicy;
+}) {
   const amount = toNumber(form.loanAmount);
   const income = toNumber(form.monthlyIncome);
   const ready = amount > 0 && income > 0;
@@ -882,11 +893,11 @@ function SummaryCard({ form, assessment }: { form: FormState; assessment: Assess
               className={`ratio-fill ${ready ? tone : 'empty'}`}
               style={{ width: `${ready ? Math.min(Math.max(assessment.debtRatio, 0) * 100, 100) : 0}%` }}
             />
-            <i className="ratio-limit" style={{ left: `${POLICY.maxDebtRatio * 100}%` }} />
+            <i className="ratio-limit" style={{ left: `${policy.maxDebtRatio * 100}%` }} />
           </div>
           <div className="ratio-legend">
             <span>0%</span>
-            <span>Policy limit {POLICY.maxDebtRatio * 100}%</span>
+            <span>Policy limit {policy.maxDebtRatio * 100}%</span>
             <span>100%</span>
           </div>
         </div>

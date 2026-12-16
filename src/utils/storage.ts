@@ -22,6 +22,19 @@ export function rememberApplication(applicationId: string): void {
   }
 }
 
+/** Adds seeded demo application references without dropping existing ones. */
+export function rememberApplications(applicationIds: string[]): void {
+  try {
+    const existing = getRememberedApplicationIds();
+    const merged = [...applicationIds, ...existing].filter(
+      (id, index, all) => all.indexOf(id) === index,
+    );
+    window.localStorage.setItem(MY_APPLICATIONS_KEY, JSON.stringify(merged.slice(0, 25)));
+  } catch {
+    // Storage can be unavailable in private mode; tracking is non-critical.
+  }
+}
+
 export function clearRememberedApplications(): void {
   try {
     window.localStorage.removeItem(MY_APPLICATIONS_KEY);

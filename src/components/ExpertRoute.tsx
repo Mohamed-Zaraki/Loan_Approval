@@ -62,17 +62,22 @@ export function ExpertRoute() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // The database role owns the track. A signed-in expert cannot be rebound
-  // to another door, so normalize the URL and local state to session.track.
+  // An expert session belongs to one role door. Opening a different door
+  // requires a fresh sign-in for that role instead of silently re-branding the
+  // existing session.
   useEffect(() => {
-    if (!session) return;
-    if (track !== session.track) setTrack(session.track);
-    const path = currentPath();
-    if (path === LOGIN_PATH) {
-      replaceUrl(`${WORKSPACE_PATH}${trackQuery(session.track)}`);
-    } else if (window.location.search !== trackQuery(session.track)) {
-      replaceUrl(`${path}${trackQuery(session.track)}`);
-    }
+    if (!session || session.track === track) return;
+    let active = true;
+    void signOutExpert()
+      .catch(() => undefined)
+      .then(() => {
+        if (!active) return;
+        setNotice(`Sign in to the ${EXPERT_TRACKS[track].role} workspace.`);
+        setSession(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [session, track]);
 
   // Keep the URL in sync: anonymous visitors see /expert/login, a signed-in
@@ -133,6 +138,17 @@ export function ExpertRoute() {
     );
   }
 
+  // Wait for the wrong-track session to be cleared and the login page to show.
+  if (session && session.track !== track) {
+    return (
+      <main className="page">
+        <div className="container loading-panel">
+          <span className="spinner" /> Switching to the {EXPERT_TRACKS[track].role} sign-in…
+        </div>
+      </main>
+    );
+  }
+
   if (!session || !contextValue) {
     return (
       <ExpertLoginPage
@@ -141,7 +157,6 @@ export function ExpertRoute() {
         onSignIn={(next) => {
           setNotice(null);
           setSession(next);
-          setTrack(next.track);
           const returnTo = window.sessionStorage.getItem(RETURN_TO_KEY);
           window.sessionStorage.removeItem(RETURN_TO_KEY);
           const target =

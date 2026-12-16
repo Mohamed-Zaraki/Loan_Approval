@@ -33,9 +33,9 @@ export interface RoleDefinition {
 export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
   user: {
     id: 'user',
-    label: 'Client',
+    label: 'Applicant',
     path: 'user',
-    description: 'Submit and track loan applications as a client.',
+    description: 'Submit and track loan applications as an applicant.',
     icon: 'User',
     canManageRules: false,
     canAccessWorkspace: false,
@@ -43,9 +43,9 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
   },
   manager: {
     id: 'manager',
-    label: 'IT Admin',
+    label: 'Administrator',
     path: 'manager',
-    description: 'Manage system configuration and view portfolio statistics.',
+    description: 'Review submitted applications, applicant details and loan decisions.',
     icon: 'Lock',
     canManageRules: false,
     canAccessWorkspace: false,
@@ -73,9 +73,9 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
   },
   hybrid: {
     id: 'hybrid',
-    label: 'Domain + AI Expert',
+    label: 'Domain AI Expert',
     path: 'hybrid',
-    description: 'Combine business judgement with model evidence in a single review.',
+    description: 'Review AI predictions, compare them with policy rules and validate before integration.',
     icon: 'Sparkles',
     canManageRules: true,
     canAccessWorkspace: true,

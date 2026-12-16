@@ -1,6 +1,7 @@
 import { expertAuth } from './api/expertAuth';
 import { httpApi } from './api/httpApi';
-import type { ExpertTrack } from './expertTracks';
+import { TRACK_AREA_ACCESS } from './expertTracks';
+import type { ExpertArea, ExpertTrack } from './expertTracks';
 
 export interface ManagerSession {
   email: string;
@@ -95,6 +96,22 @@ export async function signOutExpert(): Promise<void> {
 export function canManageLoanRules(session: ExpertSession | null | undefined): boolean {
   if (!session || session.role !== 'expert') return false;
   return session.track === 'domain' || session.track === 'hybrid';
+}
+
+/** Frontend RBAC check for an expert workspace area. */
+export function canAccessExpertArea(
+  session: ExpertSession | null | undefined,
+  area: ExpertArea,
+): boolean {
+  if (!session || session.role !== 'expert') return false;
+  return TRACK_AREA_ACCESS[session.track].includes(area);
+}
+
+/** Only the combined Domain + AI Expert track can sign off integration. */
+export function canValidateModelIntegration(
+  session: ExpertSession | null | undefined,
+): boolean {
+  return Boolean(session && session.role === 'expert' && session.track === 'hybrid');
 }
 
 // <<< TASK 9.1 — DOMAIN EXPERT RULES ACCESS GUARD — END

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError } from '../api/errors';
-import { getExpertSession, setExpertTrack, signOutExpert } from '../auth';
+import { getExpertSession, signOutExpert } from '../auth';
 import type { ExpertSession } from '../auth';
 import { EXPERT_TRACKS, trackFromSearch, trackQuery } from '../expertTracks';
 import type { ExpertTrack } from '../expertTracks';
@@ -62,21 +62,18 @@ export function ExpertRoute() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Opening another role door re-brands the existing session instead of
-  // forcing the expert to sign in again.
+  // An expert session belongs to one role door. Opening a different door
+  // requires a fresh sign-in for that role instead of silently re-branding the
+  // existing session.
   useEffect(() => {
     if (!session || session.track === track) return;
     let active = true;
-    void setExpertTrack(track)
-      .then((next) => {
-        if (active) setSession(next);
-      })
-      .catch((error: unknown) => {
+    void signOutExpert()
+      .catch(() => undefined)
+      .then(() => {
         if (!active) return;
-        if (error instanceof ApiError && error.status === 401) {
-          setSession(null);
-          setNotice(EXPIRED_MESSAGE);
-        }
+        setNotice(`Sign in to the ${EXPERT_TRACKS[track].role} workspace.`);
+        setSession(null);
       });
     return () => {
       active = false;
@@ -136,6 +133,17 @@ export function ExpertRoute() {
       <main className="page">
         <div className="container loading-panel">
           <span className="spinner" /> Checking expert session…
+        </div>
+      </main>
+    );
+  }
+
+  // Wait for the wrong-track session to be cleared and the login page to show.
+  if (session && session.track !== track) {
+    return (
+      <main className="page">
+        <div className="container loading-panel">
+          <span className="spinner" /> Switching to the {EXPERT_TRACKS[track].role} sign-in…
         </div>
       </main>
     );

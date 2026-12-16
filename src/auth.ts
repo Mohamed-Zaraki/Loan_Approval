@@ -136,13 +136,13 @@ export async function signOutExpert(): Promise<void> {
 // ======================================================================
 
 /**
- * Only Domain Experts (`domain`) and Domain + AI Experts (`hybrid`) are
- * authorized to manage loan eligibility rules. Pure `ai` track sessions are
- * refused access to the rules management interface.
+ * Only Domain Experts (`domain`) are authorized to manage loan eligibility
+ * rules. Pure `ai` and `hybrid` track sessions are refused access to the rules
+ * management interface.
  */
 export function canManageLoanRules(session: ExpertSession | null | undefined): boolean {
   if (!session || session.role !== 'expert') return false;
-  return session.track === 'domain' || session.track === 'hybrid';
+  return session.track === 'domain';
 }
 
 /** Frontend RBAC check for an expert workspace area. */

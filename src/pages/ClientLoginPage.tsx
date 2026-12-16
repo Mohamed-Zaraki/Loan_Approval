@@ -159,10 +159,6 @@ export function ClientLoginPage({
           <p className="login-footnote">
             <ShieldCheck size={13} /> Applicant demo account works without a running backend.
           </p>
-
-          <a className="login-back" href="/">
-            Back to LoanFlow
-          </a>
         </section>
       </div>
     </main>

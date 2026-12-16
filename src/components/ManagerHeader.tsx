@@ -22,7 +22,7 @@ export function ManagerHeader({ manager, onHome, onSignOut }: ManagerHeaderProps
                 <span className="avatar avatar-sm tone-0">{initials(manager.name)}</span>
                 <div className="header-user-text">
                   <span className="header-user-name">{manager.name}</span>
-                  <span className="header-user-role">Administrator</span>
+                  <span className="header-user-role">Bank manager</span>
                 </div>
                 <button
                   type="button"

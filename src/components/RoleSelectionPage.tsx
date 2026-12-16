@@ -46,8 +46,7 @@ export function RoleSelectionPage({
           <h1>Choose how you want to use LoanFlow</h1>
           <p className="lede">
             Select the workspace that matches your responsibilities. Your choice is remembered for
-            this browser session, and you can switch role at any time. Each role opens its own
-            sign-in page with a demo account ready to use.
+            this browser session, and you can switch role at any time.
           </p>
         </header>
 

@@ -128,7 +128,7 @@ export function ModelTrainingView() {
             <div className="drawer-section-head">
               <h2>Configure training run</h2>
               <span className="pill">
-                <TrendUp size={12} /> Supervised & neural network
+                <TrendUp size={12} /> Supervised classification
               </span>
             </div>
 
@@ -168,17 +168,12 @@ export function ModelTrainingView() {
                       ? 'LoanRisk-XGBoost v1.5'
                       : next === 'LightGBM'
                         ? 'LoanRisk-LightGBM v2.1'
-                        : next === 'Neural Network (MLP)'
-                          ? 'LoanRisk-NeuralNet v1.0'
-                          : 'LoanRisk-LogReg v1.3',
+                        : 'LoanRisk-LogReg v1.3',
                   );
                 }}
               >
                 <option value="XGBoost">XGBoost (Gradient Boosted Trees)</option>
                 <option value="LightGBM">LightGBM (Histogram Boosting)</option>
-                <option value="Neural Network (MLP)">
-                  Neural Network (Multi-Layer Perceptron)
-                </option>
                 <option value="Logistic Regression">Logistic Regression (Linear Baseline)</option>
               </SelectInput>
             </Field>
@@ -213,10 +208,7 @@ export function ModelTrainingView() {
                 </SelectInput>
               </Field>
 
-              <Field
-                label={algorithm === 'Neural Network (MLP)' ? 'Hidden layers' : 'Max depth'}
-                htmlFor="train-depth"
-              >
+              <Field label="Max depth" htmlFor="train-depth">
                 <SelectInput
                   id="train-depth"
                   value={String(maxDepth)}

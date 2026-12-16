@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+from pwdlib.exceptions import UnknownHashError
 
 from database import connect, raise_database_error
 from security import (
@@ -34,6 +35,8 @@ from security import (
 from routers.rules import router as rules_router
 from routers.datasets import router as datasets_router
 from routers.models import router as models_router
+from routers.expert import router as expert_router
+from routers.predictions import router as predictions_router
 from rules_engine import age_from_date_of_birth, evaluate_row
 
 load_dotenv()
@@ -60,6 +63,8 @@ app.add_middleware(
 app.include_router(rules_router)
 app.include_router(datasets_router)
 app.include_router(models_router)
+app.include_router(expert_router)
+app.include_router(predictions_router)
 
 
 MIN_APPLICANT_AGE = 18

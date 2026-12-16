@@ -1,18 +1,15 @@
 import type { ComponentType } from 'react';
-import { TRACK_AREA_ACCESS, trackQuery } from '../expertTracks';
-import type { ExpertArea, ExpertTrack } from '../expertTracks';
+import { trackQuery } from '../expertTracks';
+import type { ExpertTrack } from '../expertTracks';
 import { FileText, Lock, ShieldCheck, Sparkles, TrendUp } from './Icons';
 
-export type WorkspaceArea = ExpertArea;
-
-export const AREA_LABEL: Record<WorkspaceArea, string> = {
-  overview: 'Overview',
-  datasets: 'Datasets & Preprocessing',
-  training: 'Model Training',
-  predictions: 'Predictions',
-  evaluation: 'Evaluation',
-  rules: 'Eligibility Rules',
-};
+export type WorkspaceArea =
+  | 'overview'
+  | 'datasets'
+  | 'training'
+  | 'predictions'
+  | 'evaluation'
+  | 'rules';
 
 export const AREA_PATHS: Record<WorkspaceArea, string> = {
   overview: '/expert',
@@ -45,11 +42,10 @@ interface WorkspaceNavProps {
 }
 
 export function WorkspaceNav({ active, track, onNavigate }: WorkspaceNavProps) {
-  const allowed = TRACK_AREA_ACCESS[track];
   return (
     <nav className="workspace-nav" aria-label="Expert workspace areas">
       <div className="container workspace-nav-inner">
-        {AREAS.filter((area) => allowed.includes(area.id)).map(({ id, label, icon: Icon }) => (
+        {AREAS.map(({ id, label, icon: Icon }) => (
           <a
             key={id}
             href={`${AREA_PATHS[id]}${trackQuery(track)}`}

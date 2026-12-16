@@ -8,15 +8,15 @@ import {
   DOMAIN_MEANINGFULNESS_LABEL,
   PREDICTED_CLASS_LABEL,
   REVIEW_STATUS_LABEL,
+  TRAINED_MODELS,
   expertApi,
-  getAllTrainedModelInfos,
+  getTrainedModelInfo,
 } from '../api/expertApi';
 import type {
   ConfidenceBand,
   PredictedClass,
   Prediction,
   ReviewStatus,
-  TrainedModelInfo,
 } from '../api/expertApi';
 import type { ExpertSession } from '../auth';
 import { formatDate, formatPercent, relativeTime } from '../utils/format';
@@ -50,7 +50,6 @@ function pageRangeText(start: number, end: number, total: number): string {
 
 export function PredictionsView({ session }: { session: ExpertSession }) {
   const [predictions, setPredictions] = useState<Prediction[]>([]);
-  const [models, setModels] = useState<TrainedModelInfo[]>(() => getAllTrainedModelInfos());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -69,7 +68,6 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
     try {
       const loaded = await expertApi.listPredictions('all');
       setPredictions(loaded);
-      setModels(getAllTrainedModelInfos());
     } catch (error) {
       setLoadError(
         error instanceof Error
@@ -112,8 +110,7 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
     });
   }, [predictions, query, modelFilter, classFilter, bandFilter, reviewFilter, sort]);
 
-  const selectedModelInfo =
-    modelFilter !== 'all' ? models.find((model) => model.id === modelFilter) : undefined;
+  const selectedModelInfo = modelFilter !== 'all' ? getTrainedModelInfo(modelFilter) : undefined;
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   const start = (safePage - 1) * PAGE_SIZE;
@@ -152,7 +149,7 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
     <section className="expert-area">
       <header className="panel expert-area-head">
         <span className="eyebrow">
-          Predictions · {models.length} trained AI models
+          Predictions · {TRAINED_MODELS.length} trained AI models
         </span>
         <h1>AI model predictions</h1>
         <p className="expert-lede">
@@ -167,7 +164,7 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
           </div>
           <div>
             <dt>Trained models</dt>
-            <dd>{models.length}</dd>
+            <dd>{TRAINED_MODELS.length}</dd>
           </div>
           <div>
             <dt>Awaiting review</dt>
@@ -225,7 +222,7 @@ export function PredictionsView({ session }: { session: ExpertSession }) {
             aria-label="Filter by trained AI model"
           >
             <option value="all">All trained models ({predictions.length})</option>
-            {models.map((model) => (
+            {TRAINED_MODELS.map((model) => (
               <option key={model.id} value={model.id}>
                 {model.name} {model.version}
               </option>

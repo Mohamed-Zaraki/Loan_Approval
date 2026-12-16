@@ -24,38 +24,38 @@ interface WorkspaceLink {
 
 const WORKSPACES: WorkspaceLink[] = [
   {
-    code: 'APPLICANT',
-    hint: 'Apply for a loan and track the decision',
-    tone: 'teal',
-    icon: User,
-    view: 'client',
-  },
-  {
-    code: 'ADMINISTRATOR',
-    hint: 'Review applications and record decisions',
-    tone: 'amber',
-    icon: ShieldCheck,
-    view: 'manager',
-  },
-  {
-    code: 'DOMAIN-EXPERT',
-    hint: 'Manage eligibility rules and lending policy',
+    code: 'Domain_EXPERT',
+    hint: 'Judge predictions against lending policy',
     tone: 'indigo',
     icon: Briefcase,
     view: 'expert',
     path: '/expert?track=domain',
   },
   {
+    code: 'USER',
+    hint: 'Apply for a loan and track the decision',
+    tone: 'teal',
+    icon: User,
+    view: 'client',
+  },
+  {
+    code: 'IT-ADMIN',
+    hint: 'Manage the application queue and decisions',
+    tone: 'amber',
+    icon: ShieldCheck,
+    view: 'manager',
+  },
+  {
     code: 'AI-EXPERT',
-    hint: 'Explore datasets, train and evaluate models',
+    hint: 'Review model metrics and failure cases',
     tone: 'violet',
     icon: Cpu,
     view: 'expert',
     path: '/expert?track=ai',
   },
   {
-    code: 'DOMAIN-AI-EXPERT',
-    hint: 'Review predictions and validate before integration',
+    code: 'D_EXPERT+AI',
+    hint: 'Business judgement and model evidence together',
     tone: 'blue',
     icon: Layers,
     view: 'expert',
@@ -116,7 +116,7 @@ export function LandingPage({
             <div className="role-picker-head">
               <span className="role-kicker">Choose your workspace</span>
               <h2>Five doors, one platform.</h2>
-              <p>Every role opens the view built for it.</p>
+              <p>Every role signs in to the view built for it.</p>
             </div>
 
             <div className="role-cards">
@@ -185,7 +185,7 @@ export function LandingPage({
             className="link-btn"
             onClick={() => onNavigate('expert', '/expert?track=hybrid')}
           >
-            Domain AI Expert workspace
+            AI expert workspace
           </button>
         </span>
       </footer>

@@ -31,6 +31,37 @@ Copy-Item backend\.env.example backend\.env
 | `MODEL_STORE_DIR` | no | `models_store` | Folder for trained model artifacts (`*.joblib`, `*.pt`). Relative paths resolve from `backend/`. Gitignored; the database keeps only the file name. |
 | `MAX_TRAIN_ROWS` | no | `20000` | Deterministic cap on the rows used by one training request (minimum 10). Bounds how long `POST /api/models/train` can occupy a worker. |
 | `TRAIN_SEED` | no | `42` | Seed shared by the stratified split and the estimators so training is reproducible. |
+| `EXPERT_MODEL_NAME` | no | `loan-risk` | Model name returned in the expert session payload (`POST /api/expert/auth/login`, `GET /api/expert/auth/me`). Display metadata only. |
+| `EXPERT_MODEL_VERSION` | no | `v1.4` | Model version returned in the expert session payload. Display metadata only. |
+| `EXPERT_MODEL_ENVIRONMENT` | no | `staging` | Model environment label returned in the expert session payload. Display metadata only. |
+
+Expert sign-in uses the same `bank_managers` rows and Argon2id password hashes
+as the manager login (`backend/create_user.py --password` creates one with a
+role). The account role must match the selected expert door:
+
+| Door (`track`) | Required role |
+|---|---|
+| `domain` | `DOMAIN_EXPERT` |
+| `ai` | `AI_EXPERT` |
+| `hybrid` | `DOMAIN_AI_EXPERT` |
+
+A wrong door, an `ADMIN` account or a deactivated account returns `403`; bad
+credentials return `401`. The session uses the same HTTP-only
+`loanflow_manager_session` cookie (mounted under `/api`).
+
+### Database migrations
+
+Migrations are additive and live in `sql/migrations/`. Never re-run
+`sql/schema.sql` on a live database. Apply each migration once, in order, on a
+database that already has the schema and migrations 001–004:
+
+```powershell
+mysql -u root -p loan_approval_db < sql/migrations/005_predictions_reviews.sql
+```
+
+`005_predictions_reviews.sql` adds the `predictions` evidence/review table and
+`eligibility_rules.audit_note` (with baseline audit notes). Predictions and
+expert reviews are stored there and never mutate `loan_decisions`.
 
 Generate a secret:
 
@@ -58,7 +89,14 @@ random forest are unaffected.
 
 | Variable | Development | Production | Purpose |
 |---|---|---|---|
-| `VITE_API_URL` | `/api` | Full URL, e.g. `https://api.example.com/api` | Base URL for API calls in `src/api/httpApi.ts`. Baked into the bundle at build time. |
+| `VITE_API_URL` | `/api` | Full URL, e.g. `https://api.example.com/api` | Base URL for API calls in `src/api/client.ts` (and `httpApi.ts`). Baked into the bundle at build time. |
+| `VITE_EXPERT_MODEL_NAME` | `loan-risk` | same | Model name shown in the expert sign-in preview before a session exists. The signed-in workspace uses the backend `EXPERT_MODEL_*` values. |
+| `VITE_EXPERT_MODEL_VERSION` | `v1.4` | same | Model version shown in the expert sign-in preview. |
+| `VITE_EXPERT_MODEL_ENVIRONMENT` | `staging` | same | Model environment label shown in the expert sign-in preview. |
+
+The frontend no longer ships expert credentials: expert authentication, rules,
+datasets, training, predictions and reviews all call the FastAPI backend. See
+[API_CONTRACT.md](API_CONTRACT.md) for the endpoints the workspace consumes.
 
 With `/api`, Vite's dev proxy forwards requests to `http://127.0.0.1:8000`.
 In production there is no Vite proxy: if the frontend and API are on different

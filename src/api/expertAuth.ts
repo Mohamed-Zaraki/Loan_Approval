@@ -1,38 +1,20 @@
 import type { ExpertSession } from '../auth';
-import { DEMO_ACCOUNTS, isDemoAccount } from '../demoAccounts';
-import { EXPERT_TRACKS, isExpertTrack } from '../expertTracks';
 import type { ExpertTrack } from '../expertTracks';
+import { apiRequest } from './client';
 import { ApiError } from './errors';
 
-// ======================================================================
-// Frontend-only expert session adapter.
-//
-// The /expert workspace has no backend endpoint yet, so this module signs
-// the expert in locally and keeps the session in sessionStorage. It follows
-// the contract the API will expose later:
+// Backend-backed expert session adapter.
 //
 //   POST /api/expert/auth/login   -> ExpertSession
 //   GET  /api/expert/auth/me      -> ExpertSession | 401
 //   POST /api/expert/auth/logout  -> 204
 //
-// Replace the body of these functions with httpApi calls when the endpoint
-// exists. Never treat this adapter as real security: the credentials below
-// are shipped to the browser.
-// ======================================================================
+// The session cookie is HTTP-only and shared with the staff auth cookie. A
+// sessionStorage marker distinguishes a visitor who never signed in (return
+// null, no expired notice) from an active session whose cookie/role expired
+// (surface 401 so the workspace explains why the expert is back at sign-in).
 
-const STORAGE_KEY = 'loanflow.expert.session';
-const SESSION_HOURS = 8;
-const RESPONSE_DELAY_MS = 400;
-
-const credentials = {
-  email: (import.meta.env.VITE_EXPERT_EMAIL ?? 'expert@loanflow.ai').trim().toLowerCase(),
-  password: import.meta.env.VITE_EXPERT_PASSWORD ?? 'expert123',
-};
-
-/** Per-track demo accounts shown on the Expert sign-in screen. */
-export function getExpertDemoAccount(track: ExpertTrack) {
-  return DEMO_ACCOUNTS[track];
-}
+const ACTIVE_MARKER = 'loanflow.expert.active';
 
 const model = {
   name: import.meta.env.VITE_EXPERT_MODEL_NAME ?? 'loan-risk',
@@ -40,96 +22,80 @@ const model = {
   environment: import.meta.env.VITE_EXPERT_MODEL_ENVIRONMENT ?? 'staging',
 };
 
-/** Identity shown on the sign-in screen. The password is never exported. */
+/** Preview identity shown on the sign-in screen before a session exists. */
 export const expertIdentity = {
-  email: credentials.email,
+  email: 'expert@loanflow.ai',
   model,
 };
 
-interface StoredSession {
-  session: ExpertSession;
-  expiresAt: number;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
-function buildSession(track: ExpertTrack, email: string): ExpertSession {
-  return {
-    email,
-    name: EXPERT_TRACKS[track].displayName,
-    role: 'expert',
-    track,
-    model,
-  };
-}
-
-function readStored(): StoredSession | null {
+function markActive(): void {
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredSession>;
-    if (!parsed.session || typeof parsed.expiresAt !== 'number') return null;
-    if (parsed.session.role !== 'expert') return null;
-    if (!isExpertTrack(parsed.session.track ?? null)) return null;
-    return { session: parsed.session, expiresAt: parsed.expiresAt };
+    window.sessionStorage.setItem(ACTIVE_MARKER, '1');
   } catch {
-    return null;
+    // Storage can be disabled; the HTTP-only cookie still carries the session.
+  }
+}
+
+function clearMarker(): void {
+  try {
+    window.sessionStorage.removeItem(ACTIVE_MARKER);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+function hasMarker(): boolean {
+  try {
+    return window.sessionStorage.getItem(ACTIVE_MARKER) === '1';
+  } catch {
+    return false;
   }
 }
 
 export const expertAuth = {
   async signIn(email: string, password: string, track: ExpertTrack): Promise<ExpertSession> {
-    await delay(RESPONSE_DELAY_MS);
-    const normalizedEmail = email.trim().toLowerCase();
-    const dedicatedMatch = isDemoAccount(track, normalizedEmail, password);
-    const legacyMatch =
-      normalizedEmail === credentials.email && password === credentials.password;
-    if (!dedicatedMatch && !legacyMatch) {
-      throw new ApiError('Incorrect email or password.', 401);
-    }
-    const emailForSession = dedicatedMatch ? DEMO_ACCOUNTS[track].email : credentials.email;
-    const stored: StoredSession = {
-      session: buildSession(track, emailForSession),
-      expiresAt: Date.now() + SESSION_HOURS * 60 * 60 * 1000,
-    };
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-    return stored.session;
+    const session = await apiRequest<ExpertSession>('/expert/auth/login', {
+      method: 'POST',
+      body: { email: email.trim().toLowerCase(), password, track },
+    });
+    markActive();
+    return session;
   },
 
   async restore(): Promise<ExpertSession | null> {
-    const stored = readStored();
-    if (!stored) return null;
-    if (stored.expiresAt <= Date.now()) {
-      window.sessionStorage.removeItem(STORAGE_KEY);
-      throw new ApiError('Expert session expired. Sign in again.', 401);
+    if (!hasMarker()) return null;
+    try {
+      return await apiRequest<ExpertSession>('/expert/auth/me');
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        clearMarker();
+        throw new ApiError('Expert session expired. Sign in again.', 401);
+      }
+      throw error;
     }
-    return stored.session;
   },
 
   /**
-   * Moves a signed-in expert to another role door without making them sign in
-   * again. The expiry is kept, so changing door cannot extend a session.
+   * Verifies the session against the backend. The database role owns the
+   * track, so switching to another door is refused with 403.
    */
   async setTrack(track: ExpertTrack): Promise<ExpertSession> {
-    const stored = readStored();
-    if (!stored) throw new ApiError('Sign in to open an expert workspace.', 401);
-    if (stored.expiresAt <= Date.now()) {
-      window.sessionStorage.removeItem(STORAGE_KEY);
-      throw new ApiError('Expert session expired. Sign in again.', 401);
+    const session = await expertAuth.restore();
+    if (!session) throw new ApiError('Sign in to open an expert workspace.', 401);
+    if (session.track !== track) {
+      throw new ApiError(
+        'Your account is assigned to a different expert workspace. Sign in through the door that matches your role.',
+        403,
+      );
     }
-    const session = buildSession(track, stored.session.email);
-    window.sessionStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ session, expiresAt: stored.expiresAt }),
-    );
     return session;
   },
 
   async signOut(): Promise<void> {
-    window.sessionStorage.removeItem(STORAGE_KEY);
+    try {
+      await apiRequest<void>('/expert/auth/logout', { method: 'POST' });
+    } finally {
+      clearMarker();
+    }
   },
 };

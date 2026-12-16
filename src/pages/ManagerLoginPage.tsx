@@ -2,8 +2,6 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { signInManager } from '../auth';
 import type { ManagerSession } from '../auth';
-import { DEMO_ACCOUNTS } from '../demoAccounts';
-import { DemoCredentials } from '../components/DemoCredentials';
 import { Field, TextInput } from '../components/Fields';
 import {
   AlertTriangle,
@@ -110,15 +108,6 @@ export function ManagerLoginPage({
           <h1>Sign in</h1>
           <p className="login-sub">Review applications and record approval decisions.</p>
 
-          <DemoCredentials
-            account={DEMO_ACCOUNTS.administrator}
-            onFill={() => {
-              setEmail(DEMO_ACCOUNTS.administrator.email);
-              setPassword(DEMO_ACCOUNTS.administrator.password);
-              setError(null);
-            }}
-          />
-
           <form className="login-form" onSubmit={handleSubmit} noValidate>
             <Field label="Email" htmlFor="managerEmail">
               <TextInput
@@ -182,8 +171,8 @@ export function ManagerLoginPage({
           </form>
 
           <p className="login-footnote">
-            <ShieldCheck size={13} /> Demo credentials sign in locally without a backend; database
-            accounts continue to use the API when available.
+            <ShieldCheck size={13} /> Your manager account is stored in the database; passwords are
+            verified by the backend.
           </p>
         </section>
       </div>

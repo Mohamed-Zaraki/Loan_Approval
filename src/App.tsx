@@ -1,18 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { ClientSession, ManagerSession } from './auth';
-import {
-  getClientSession,
-  getManagerSession,
-  signOutClient,
-  signOutManager,
-} from './auth';
+import type { ManagerSession } from './auth';
+import { getManagerSession, signOutManager } from './auth';
 import { PublicHeader } from './components/PublicHeader';
 import { ClientHeader } from './components/ClientHeader';
 import { ManagerHeader } from './components/ManagerHeader';
 import { ExpertRoute } from './components/ExpertRoute';
 import { RoleSelectionPage } from './components/RoleSelectionPage';
 import { LandingPage } from './pages/LandingPage';
-import { ClientLoginPage } from './pages/ClientLoginPage';
 import { ClientPage } from './pages/ClientPage';
 import { AdminPage } from './pages/AdminPage';
 import { ManagerLoginPage } from './pages/ManagerLoginPage';
@@ -46,8 +40,6 @@ function viewFromPath(): View {
 
 export default function App() {
   const [view, setView] = useState<View>(viewFromPath);
-  const [client, setClient] = useState<ClientSession | null>(null);
-  const [clientLoading, setClientLoading] = useState(true);
   const [manager, setManager] = useState<ManagerSession | null>(null);
   const [managerLoading, setManagerLoading] = useState(true);
 
@@ -84,18 +76,6 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    void getClientSession().then((session) => {
-      if (!active) return;
-      setClient(session);
-      setClientLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   function navigate(next: View, path: string = PATHS[next]) {
     setView(next);
     if (`${window.location.pathname}${window.location.search}` !== path) {
@@ -107,22 +87,6 @@ export default function App() {
   function handleSignIn(session: ManagerSession) {
     setManager(session);
     navigate('manager');
-  }
-
-  function handleClientSignIn(session: ClientSession) {
-    setClient(session);
-    navigate('client');
-  }
-
-  async function handleClientSignOut() {
-    try {
-      await signOutClient();
-    } catch {
-      // Clear the local view even if storage is unavailable.
-    } finally {
-      setClient(null);
-      navigate('client');
-    }
   }
 
   async function handleSignOut() {
@@ -151,24 +115,8 @@ export default function App() {
 
         {view === 'client' && (
           <>
-            <ClientHeader
-              client={client}
-              onHome={() => navigate('client')}
-              onSignOut={() => {
-                void handleClientSignOut();
-              }}
-            />
-            {clientLoading ? (
-              <main className="page">
-                <div className="container loading-panel">
-                  <span className="spinner" /> Checking applicant session…
-                </div>
-              </main>
-            ) : client ? (
-              <ClientPage />
-            ) : (
-              <ClientLoginPage onSignIn={handleClientSignIn} />
-            )}
+            <ClientHeader onHome={() => navigate('client')} />
+            <ClientPage />
           </>
         )}
 

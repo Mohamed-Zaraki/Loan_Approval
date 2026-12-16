@@ -60,6 +60,8 @@ export function ExpertLoginPage({ track, onSignIn, notice }: ExpertLoginPageProp
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setFormError('Incorrect email or password.');
+      } else if (error instanceof ApiError) {
+        setFormError(error.message);
       } else {
         setFormError('Could not sign in. Check your connection and try again.');
       }

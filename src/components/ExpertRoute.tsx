@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError } from '../api/errors';
-import { getExpertSession, setExpertTrack, signOutExpert } from '../auth';
+import { getExpertSession, signOutExpert } from '../auth';
 import type { ExpertSession } from '../auth';
 import { EXPERT_TRACKS, trackFromSearch, trackQuery } from '../expertTracks';
 import type { ExpertTrack } from '../expertTracks';
@@ -62,25 +62,17 @@ export function ExpertRoute() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Opening another role door re-brands the existing session instead of
-  // forcing the expert to sign in again.
+  // The database role owns the track. A signed-in expert cannot be rebound
+  // to another door, so normalize the URL and local state to session.track.
   useEffect(() => {
-    if (!session || session.track === track) return;
-    let active = true;
-    void setExpertTrack(track)
-      .then((next) => {
-        if (active) setSession(next);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (error instanceof ApiError && error.status === 401) {
-          setSession(null);
-          setNotice(EXPIRED_MESSAGE);
-        }
-      });
-    return () => {
-      active = false;
-    };
+    if (!session) return;
+    if (track !== session.track) setTrack(session.track);
+    const path = currentPath();
+    if (path === LOGIN_PATH) {
+      replaceUrl(`${WORKSPACE_PATH}${trackQuery(session.track)}`);
+    } else if (window.location.search !== trackQuery(session.track)) {
+      replaceUrl(`${path}${trackQuery(session.track)}`);
+    }
   }, [session, track]);
 
   // Keep the URL in sync: anonymous visitors see /expert/login, a signed-in
@@ -149,6 +141,7 @@ export function ExpertRoute() {
         onSignIn={(next) => {
           setNotice(null);
           setSession(next);
+          setTrack(next.track);
           const returnTo = window.sessionStorage.getItem(RETURN_TO_KEY);
           window.sessionStorage.removeItem(RETURN_TO_KEY);
           const target =

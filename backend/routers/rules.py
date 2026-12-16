@@ -11,13 +11,136 @@ from security import require_role
 
 router = APIRouter(prefix="/api/rules", tags=["rules"])
 
-EDITOR_ROLES = ("DOMAIN_EXPERT", "ADMIN")
+EDITOR_ROLES = ("DOMAIN_EXPERT", "DOMAIN_AI_EXPERT", "ADMIN")
 
 RULE_SELECT = """SELECT r.rule_id, r.code, r.name, r.description, r.field, r.operator,
- r.value, r.unit, r.severity, r.is_active, r.is_system, r.created_at, r.updated_at,
- r.updated_by, m.name AS updated_by_name
+ r.value, r.unit, r.severity, r.is_active, r.is_system, r.audit_note,
+ r.created_at, r.updated_at, r.updated_by, m.name AS updated_by_name
  FROM eligibility_rules r
  LEFT JOIN bank_managers m ON m.manager_id = r.updated_by"""
+
+# Baseline policy from migration 002. POST /api/rules/reset restores these rows.
+BASELINE_RULES = (
+    {
+        "code": "MIN_AGE",
+        "name": "Minimum applicant age",
+        "description": "Applicants younger than 18 are not eligible.",
+        "field": "age",
+        "operator": ">=",
+        "value": 18,
+        "unit": "years",
+        "severity": "REQUIRED",
+        "audit_note": "Statutory minimum age requirement.",
+    },
+    {
+        "code": "MAX_AGE",
+        "name": "Maximum applicant age",
+        "description": "Applicants older than 70 are outside the lending policy.",
+        "field": "age",
+        "operator": "<=",
+        "value": 70,
+        "unit": "years",
+        "severity": "REQUIRED",
+        "audit_note": "Applications above this age route to specialist term review.",
+    },
+    {
+        "code": "INCOME_VERIFIED",
+        "name": "Income verification",
+        "description": "A proof-of-income document must be attached to the application.",
+        "field": "income_verified",
+        "operator": "=",
+        "value": 1,
+        "unit": None,
+        "severity": "REQUIRED",
+        "audit_note": "Proof of income document required for approval.",
+    },
+    {
+        "code": "DTI_MAX",
+        "name": "Maximum debt-to-income ratio",
+        "description": "Monthly debt plus the new instalment must stay within 40% of income.",
+        "field": "debt_ratio",
+        "operator": "<=",
+        "value": 0.40,
+        "unit": "ratio",
+        "severity": "REQUIRED",
+        "audit_note": "Aligned with prudential affordability ceiling.",
+    },
+    {
+        "code": "MISSED_PAYMENTS_MAX",
+        "name": "Repayment history",
+        "description": "No more than two missed payments in the last 24 months.",
+        "field": "missed_payments",
+        "operator": "<=",
+        "value": 2,
+        "unit": "count",
+        "severity": "REQUIRED",
+        "audit_note": "More than 2 missed payments requires manual underwriting denial.",
+    },
+    {
+        "code": "CDI_REQUIRED",
+        "name": "Stable employment",
+        "description": "A permanent contract (CDI) is recommended for approval.",
+        "field": "has_cdi",
+        "operator": "=",
+        "value": 1,
+        "unit": None,
+        "severity": "ADVISORY",
+        "audit_note": "Permanent contract is recommended for approval.",
+    },
+    {
+        "code": "SAVINGS_BUFFER",
+        "name": "Savings buffer",
+        "description": "Savings should cover at least one monthly instalment.",
+        "field": "savings_ratio",
+        "operator": ">=",
+        "value": 1,
+        "unit": "x",
+        "severity": "ADVISORY",
+        "audit_note": "Savings should cover at least one monthly instalment.",
+    },
+    {
+        "code": "LTI_MAX",
+        "name": "Loan-to-income ratio",
+        "description": "The loan should stay below 36 monthly incomes.",
+        "field": "loan_to_income",
+        "operator": "<=",
+        "value": 36,
+        "unit": "x",
+        "severity": "ADVISORY",
+        "audit_note": "Advisory flag when requested principal exceeds 3 years of gross income.",
+    },
+)
+
+BASELINE_VALUES = {rule["code"]: rule["value"] for rule in BASELINE_RULES}
+
+FIELD_CATEGORIES = {
+    "age": "applicant-profile",
+    "has_cdi": "applicant-profile",
+    "income_verified": "applicant-profile",
+    "is_married": "applicant-profile",
+    "number_of_children": "applicant-profile",
+    "missed_payments": "credit-history",
+    "loan_amount": "loan-terms",
+    "loan_duration": "loan-terms",
+}
+
+FIELD_METRIC_LABELS = {
+    "monthly_income": "Min income",
+    "total_debt": "Max debt",
+    "savings": "Min savings",
+    "loan_amount": "Loan amount",
+    "loan_duration": "Loan term",
+    "monthly_payment": "Monthly repayment",
+    "debt_ratio": "DTI ceiling",
+    "loan_to_income": "Max multiple",
+    "savings_ratio": "Savings buffer",
+    "residual_income": "Min residual",
+    "missed_payments": "Max missed",
+    "number_of_children": "Max children",
+    "has_cdi": "CDI required",
+    "income_verified": "Income verified",
+    "is_married": "Married",
+}
 
 
 class RuleStatusIn(BaseModel):
@@ -35,6 +158,7 @@ class RuleUpdateIn(BaseModel):
     value: float | None = None
     unit: str | None = Field(default=None, max_length=32)
     severity: str | None = None
+    auditNote: str | None = Field(default=None, max_length=255)
     # Optimistic concurrency: the updatedAt the client loaded. A mismatch means
     # somebody else saved the rule first.
     expectedUpdatedAt: str | None = None
@@ -48,11 +172,31 @@ class RuleCreateIn(BaseModel):
     value: float
     unit: str | None = Field(default=None, max_length=32)
     severity: str = "ADVISORY"
+    auditNote: str | None = Field(default=None, max_length=255)
 
 
-EDITABLE_COLUMNS = ("name", "description", "field", "operator", "value", "unit", "severity")
+EDITABLE_COLUMNS = (
+    "name",
+    "description",
+    "field",
+    "operator",
+    "value",
+    "unit",
+    "severity",
+    "audit_note",
+)
+PAYLOAD_COLUMNS = {"auditNote": "audit_note"}
 # Columns a client may not touch even though they exist in the table.
-PROTECTED_COLUMNS = ("isSystem", "is_system", "code", "ruleId", "rule_id", "createdAt", "isActive")
+PROTECTED_COLUMNS = (
+    "isSystem",
+    "is_system",
+    "code",
+    "ruleId",
+    "rule_id",
+    "createdAt",
+    "isActive",
+    "active",
+)
 
 
 def record_audit(
@@ -109,9 +253,38 @@ def fetch_rule(cursor, rule_id: int) -> dict:
     return row
 
 
+def rule_category(field: str) -> str:
+    return FIELD_CATEGORIES.get(field, "affordability")
+
+
+def metric_label(field: str, operator: str) -> str:
+    if field == "age":
+        return "Min age" if operator in (">=", ">") else "Max age"
+    return FIELD_METRIC_LABELS.get(field, field_label(field))
+
+
+def rule_step(field: str, operator: str | None = None) -> float | int:
+    spec = RULE_FIELDS.get(field)
+    if not spec or spec["kind"] in ("integer", "boolean"):
+        return 1
+    if field in ("debt_ratio", "loan_to_income", "savings_ratio"):
+        return 0.01
+    return 1
+
+
 def serialize_rule(row: dict) -> dict:
+    spec = RULE_FIELDS.get(row["field"], {})
+    minimum = spec.get("min")
+    maximum = spec.get("max")
+    if spec.get("kind") == "boolean":
+        minimum, maximum = 0, 1
+    rule_id = row["rule_id"]
+    updated_by = row["updated_by_name"] or (
+        "Domain Policy Baseline" if row["is_system"] else "System"
+    )
     return {
-        "ruleId": row["rule_id"],
+        # Original API keys (SQL enums kept verbatim).
+        "ruleId": rule_id,
         "code": row["code"],
         "name": row["name"],
         "description": row["description"] or "",
@@ -123,8 +296,19 @@ def serialize_rule(row: dict) -> dict:
         "severity": row["severity"],
         "isActive": bool(row["is_active"]),
         "isSystem": bool(row["is_system"]),
+        "createdAt": row["created_at"].isoformat() if row["created_at"] else None,
         "updatedAt": row["updated_at"].isoformat() if row["updated_at"] else None,
-        "updatedBy": row["updated_by_name"] or None,
+        "updatedBy": updated_by,
+        "auditNote": row["audit_note"] or "",
+        # Compatibility fields consumed by the LoanFlow rules workspace.
+        "id": f"rule-{rule_id}",
+        "category": rule_category(row["field"]),
+        "metricLabel": metric_label(row["field"], row["operator"]),
+        "active": bool(row["is_active"]),
+        "defaultValue": float(BASELINE_VALUES.get(row["code"], float(row["value"]))),
+        "minValue": float(minimum) if minimum is not None else 0.0,
+        "maxValue": float(maximum) if maximum is not None else 1e9,
+        "step": rule_step(row["field"], row["operator"]),
     }
 
 
@@ -173,6 +357,163 @@ def generate_code(field: str) -> str:
     """Stable code derived from the field, e.g. CUSTOM_MISSED_PAYMENTS."""
     safe = "".join(char if char.isalnum() else "_" for char in field).upper()
     return f"CUSTOM_{safe}"
+
+
+@router.post("/reset")
+def reset_rules(staff: dict = Depends(require_role(*EDITOR_ROLES))):
+    """Restore the seeded policy rules and deactivate every custom rule.
+
+    Baseline values, severity, activation state and audit notes come from
+    migration 002. Existing rows keep their rule_id so loan application
+    snapshots and the audit trail stay attached to the same rule.
+    """
+    connection = None
+    try:
+        connection = connect()
+        cursor = connection.cursor(dictionary=True)
+        cursor.execute(RULE_SELECT + " ORDER BY r.rule_id")
+        existing = {row["code"]: row for row in cursor.fetchall()}
+
+        for baseline in BASELINE_RULES:
+            code = baseline["code"]
+            row = existing.get(code)
+            if not row:
+                cursor.execute(
+                    """INSERT INTO eligibility_rules
+                       (code, name, description, field, operator, value, unit,
+                        severity, audit_note, is_active, is_system, created_by,
+                        updated_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE,TRUE,%s,NULL)""",
+                    (
+                        code,
+                        baseline["name"],
+                        baseline["description"],
+                        baseline["field"],
+                        baseline["operator"],
+                        baseline["value"],
+                        baseline["unit"],
+                        baseline["severity"],
+                        baseline["audit_note"],
+                        staff["managerId"],
+                    ),
+                )
+                record_audit(cursor, cursor.lastrowid, "CREATE", staff, new_value=code)
+                continue
+
+            rule_id = row["rule_id"]
+            target = {
+                "name": baseline["name"],
+                "description": baseline["description"],
+                "field": baseline["field"],
+                "operator": baseline["operator"],
+                "value": float(baseline["value"]),
+                "unit": baseline["unit"] or "",
+                "severity": baseline["severity"],
+                "audit_note": baseline["audit_note"],
+                "is_system": True,
+            }
+            touched = False
+            for column, new in target.items():
+                old = row[column]
+                if column == "value":
+                    old_value = float(old)
+                    if abs(old_value - new) < 1e-9:
+                        continue
+                    old_text = format_value(column, old_value)
+                    new_text = format_value(column, new)
+                elif column == "is_system":
+                    if bool(old) == bool(new):
+                        continue
+                    old_text = "1" if old else "0"
+                    new_text = "1" if new else "0"
+                else:
+                    old_text = str(old or "")
+                    if old_text == new:
+                        continue
+                    new_text = new
+                if column == "audit_note":
+                    stored = new_text or None
+                elif column == "is_system":
+                    stored = bool(new)
+                else:
+                    stored = new_text
+                cursor.execute(
+                    f"UPDATE eligibility_rules SET `{column}`=%s WHERE rule_id=%s",
+                    (stored, rule_id),
+                )
+                record_audit(
+                    cursor,
+                    rule_id,
+                    "UPDATE",
+                    staff,
+                    field_changed=column,
+                    old_value=old_text,
+                    new_value=new_text,
+                )
+                touched = True
+
+            if int(row["is_active"]) != 1:
+                cursor.execute(
+                    "UPDATE eligibility_rules SET is_active=TRUE WHERE rule_id=%s",
+                    (rule_id,),
+                )
+                record_audit(
+                    cursor,
+                    rule_id,
+                    "STATUS",
+                    staff,
+                    field_changed="is_active",
+                    old_value="0",
+                    new_value="1",
+                )
+                touched = True
+            if touched:
+                # The baseline is system-owned again, so the UI shows the baseline author.
+                cursor.execute(
+                    "UPDATE eligibility_rules SET updated_by=NULL WHERE rule_id=%s",
+                    (rule_id,),
+                )
+
+        cursor.execute(
+            "SELECT rule_id FROM eligibility_rules WHERE is_system=FALSE AND is_active=TRUE"
+        )
+        for row in cursor.fetchall():
+            cursor.execute(
+                "UPDATE eligibility_rules SET is_active=FALSE, updated_by=%s WHERE rule_id=%s",
+                (staff["managerId"], row["rule_id"]),
+            )
+            record_audit(
+                cursor,
+                row["rule_id"],
+                "STATUS",
+                staff,
+                field_changed="is_active",
+                old_value="1",
+                new_value="0",
+            )
+
+        connection.commit()
+        cursor.execute(
+            RULE_SELECT + " ORDER BY r.is_system DESC, r.severity, r.rule_id"
+        )
+        rules = [serialize_rule(row) for row in cursor.fetchall()]
+        return {
+            "items": rules,
+            "activeCount": sum(1 for rule in rules if rule["isActive"]),
+            "total": len(rules),
+            "reset": True,
+        }
+    except HTTPException:
+        if connection:
+            connection.rollback()
+        raise
+    except mysql.connector.Error as exc:
+        if connection:
+            connection.rollback()
+        raise_database_error(exc)
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
 
 
 @router.post("", status_code=201)
@@ -226,11 +567,18 @@ def create_rule(payload: RuleCreateIn, staff: dict = Depends(require_role(*EDITO
                 ),
             )
 
+        audit_note = (payload.auditNote or "").strip()
+        if len(audit_note) > 255:
+            raise HTTPException(
+                status_code=400,
+                detail="The audit note is too long (255 characters max).",
+            )
+
         cursor.execute(
             """INSERT INTO eligibility_rules
                (code, name, description, field, operator, value, unit, severity,
-                is_active, is_system, created_by, updated_by)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,FALSE,FALSE,%s,%s)""",
+                audit_note, is_active, is_system, created_by, updated_by)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,FALSE,FALSE,%s,%s)""",
             (
                 code,
                 name,
@@ -240,6 +588,7 @@ def create_rule(payload: RuleCreateIn, staff: dict = Depends(require_role(*EDITO
                 payload.value,
                 unit or None,
                 payload.severity,
+                audit_note or None,
                 staff["managerId"],
                 staff["managerId"],
             ),
@@ -397,8 +746,9 @@ def update_rule(
         cursor = connection.cursor(dictionary=True)
         rule = fetch_rule(cursor, rule_id)
 
-        submitted = set(payload.model_fields_set)
-        protected = submitted.intersection(PROTECTED_COLUMNS)
+        # `auditNote` is the camelCase API name for the `audit_note` column.
+        raw_submitted = set(payload.model_fields_set)
+        protected = raw_submitted.intersection(PROTECTED_COLUMNS)
         if protected:
             raise HTTPException(
                 status_code=400,
@@ -408,13 +758,15 @@ def update_rule(
                     + "."
                 ),
             )
+        submitted = {PAYLOAD_COLUMNS.get(name, name) for name in raw_submitted}
         unknown = submitted.difference(EDITABLE_COLUMNS).difference({"expectedUpdatedAt"})
         if unknown:
             raise HTTPException(
                 status_code=400,
                 detail="Unknown rule attribute(s): " + ", ".join(sorted(unknown)) + ".",
             )
-        if not submitted.difference({"expectedUpdatedAt"}):
+        submitted.discard("expectedUpdatedAt")
+        if not submitted:
             raise HTTPException(status_code=400, detail="No change was submitted.")
 
         # Merge the submitted values over the stored row, then validate the
@@ -429,6 +781,11 @@ def update_rule(
             "value": payload.value if payload.value is not None else float(rule["value"]),
             "unit": payload.unit if payload.unit is not None else (rule["unit"] or ""),
             "severity": payload.severity if payload.severity is not None else rule["severity"],
+            "audit_note": (
+                (payload.auditNote or "").strip()
+                if "auditNote" in raw_submitted
+                else (rule["audit_note"] or "")
+            ),
         }
 
         if merged["field"] not in RULE_FIELDS:
@@ -452,6 +809,11 @@ def update_rule(
             raise HTTPException(status_code=400, detail="The description is too long (2000 characters max).")
         if len(merged["unit"]) > 32:
             raise HTTPException(status_code=400, detail="The unit is too long (32 characters max).")
+        if len(merged["audit_note"]) > 255:
+            raise HTTPException(
+                status_code=400,
+                detail="The audit note is too long (255 characters max).",
+            )
 
         problem = validate_rule_value(merged["field"], merged["operator"], merged["value"])
         if problem:
@@ -503,9 +865,13 @@ def update_rule(
             raise HTTPException(status_code=400, detail="The submitted values match the stored rule.")
 
         assignments = ", ".join(f"`{column}`=%s" for column in changes)
+        values = [
+            None if column == "audit_note" and new == "" else new
+            for column, (_, new) in changes.items()
+        ]
         cursor.execute(
             f"UPDATE eligibility_rules SET {assignments}, updated_by=%s WHERE rule_id=%s",
-            [new for _, new in changes.values()] + [staff["managerId"], rule_id],
+            values + [staff["managerId"], rule_id],
         )
         for column, (old, new) in changes.items():
             record_audit(

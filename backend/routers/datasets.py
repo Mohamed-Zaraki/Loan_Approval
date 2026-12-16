@@ -25,7 +25,7 @@ from security import require_role
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
-DATASET_ROLES = ("AI_EXPERT", "DOMAIN_AI_EXPERT", "ADMIN")
+DATASET_ROLES = ("DOMAIN_EXPERT", "AI_EXPERT", "DOMAIN_AI_EXPERT", "ADMIN")
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_MAX_BYTES = 10 * 1024 * 1024

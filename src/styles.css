@@ -5519,3 +5519,63 @@ tr:focus-visible {
 .integration-panel {
   margin-top: 16px;
 }
+
+/* ---------- Demo sign-in credentials ---------- */
+.demo-credentials {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(79, 70, 229, 0.35);
+  background: var(--brand-soft);
+}
+
+.demo-credentials-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.demo-credentials-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+
+.demo-credentials-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.demo-credentials-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.demo-credentials-list dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.demo-credentials-list dd {
+  margin: 0;
+}
+
+.demo-credentials-list code {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid rgba(79, 70, 229, 0.16);
+  font-size: 11.5px;
+  color: #1f2937;
+}

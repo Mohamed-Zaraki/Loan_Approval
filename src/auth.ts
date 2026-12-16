@@ -1,11 +1,58 @@
 import { expertAuth } from './api/expertAuth';
 import { httpApi } from './api/httpApi';
+import { demoStore } from './api/demoStore';
+import { DEMO_ACCOUNTS, isDemoAccount } from './demoAccounts';
 import { TRACK_AREA_ACCESS } from './expertTracks';
 import type { ExpertArea, ExpertTrack } from './expertTracks';
+import { rememberApplications } from './utils/storage';
 
 export interface ManagerSession {
   email: string;
   name: string;
+}
+
+export interface ClientSession {
+  email: string;
+  name: string;
+}
+
+const DEMO_CLIENT_SESSION_KEY = 'loanflow.client.demoSession.v1';
+
+function readClientSession(): ClientSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(DEMO_CLIENT_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ClientSession;
+    return parsed && typeof parsed.email === 'string' && typeof parsed.name === 'string'
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getClientSession(): Promise<ClientSession | null> {
+  const session = readClientSession();
+  if (session) rememberApplications(demoStore.seedIds());
+  return session;
+}
+
+export async function signInClient(email: string, password: string): Promise<ClientSession> {
+  await new Promise((resolve) => window.setTimeout(resolve, 300));
+  if (!isDemoAccount('applicant', email, password)) {
+    throw new Error('Incorrect email or password.');
+  }
+  const session: ClientSession = {
+    email: DEMO_ACCOUNTS.applicant.email,
+    name: DEMO_ACCOUNTS.applicant.name,
+  };
+  window.sessionStorage.setItem(DEMO_CLIENT_SESSION_KEY, JSON.stringify(session));
+  rememberApplications(demoStore.seedIds());
+  return session;
+}
+
+export async function signOutClient(): Promise<void> {
+  window.sessionStorage.removeItem(DEMO_CLIENT_SESSION_KEY);
 }
 
 export interface ExpertModel {

@@ -13,6 +13,15 @@ export type RuleCategory =
   | 'credit-history'
   | 'applicant-profile'
   | 'loan-terms';
+export type RuleMetricKey =
+  | 'debtRatio'
+  | 'missedPayments'
+  | 'loanToIncome'
+  | 'age'
+  | 'loanAmount'
+  | 'loanDuration'
+  | 'monthlyIncome'
+  | 'savings';
 
 export const RULE_CATEGORY_LABEL: Record<RuleCategory, string> = {
   affordability: 'Affordability',
@@ -21,12 +30,105 @@ export const RULE_CATEGORY_LABEL: Record<RuleCategory, string> = {
   'loan-terms': 'Loan terms',
 };
 
+export const RULE_METRIC_LABEL: Record<RuleMetricKey, string> = {
+  debtRatio: 'Debt-to-income ratio (%)',
+  missedPayments: 'Missed payments (12 months)',
+  loanToIncome: 'Loan-to-income multiple',
+  age: 'Applicant age',
+  loanAmount: 'Loan amount',
+  loanDuration: 'Loan duration',
+  monthlyIncome: 'Monthly income',
+  savings: 'Savings',
+};
+
+export const RULE_METRIC_DEFAULTS: Record<
+  RuleMetricKey,
+  {
+    metricLabel: string;
+    unit: string;
+    category: RuleCategory;
+    minValue: number;
+    maxValue: number;
+    step: number;
+  }
+> = {
+  debtRatio: {
+    metricLabel: 'Ceiling',
+    unit: '%',
+    category: 'affordability',
+    minValue: 20,
+    maxValue: 70,
+    step: 1,
+  },
+  missedPayments: {
+    metricLabel: 'Max missed',
+    unit: 'payments',
+    category: 'credit-history',
+    minValue: 0,
+    maxValue: 6,
+    step: 1,
+  },
+  loanToIncome: {
+    metricLabel: 'Max multiple',
+    unit: '× monthly income',
+    category: 'affordability',
+    minValue: 12,
+    maxValue: 60,
+    step: 1,
+  },
+  age: {
+    metricLabel: 'Age limit',
+    unit: 'years',
+    category: 'applicant-profile',
+    minValue: 18,
+    maxValue: 90,
+    step: 1,
+  },
+  loanAmount: {
+    metricLabel: 'Amount limit',
+    unit: 'EUR',
+    category: 'loan-terms',
+    minValue: 100,
+    maxValue: 2_000_000,
+    step: 100,
+  },
+  loanDuration: {
+    metricLabel: 'Term limit',
+    unit: 'months',
+    category: 'loan-terms',
+    minValue: 3,
+    maxValue: 360,
+    step: 3,
+  },
+  monthlyIncome: {
+    metricLabel: 'Income limit',
+    unit: 'EUR',
+    category: 'affordability',
+    minValue: 0,
+    maxValue: 100_000,
+    step: 100,
+  },
+  savings: {
+    metricLabel: 'Savings limit',
+    unit: 'EUR',
+    category: 'affordability',
+    minValue: 0,
+    maxValue: 1_000_000,
+    step: 100,
+  },
+};
+
+export function isRuleMetricKey(value: unknown): value is RuleMetricKey {
+  return typeof value === 'string' && value in RULE_METRIC_LABEL;
+}
+
 export interface LoanEligibilityRule {
   id: string;
   code: string;
   name: string;
   description: string;
   category: RuleCategory;
+  metricKey: RuleMetricKey;
   operator: 'lte' | 'gte';
   metricLabel: string;
   unit: string;
@@ -42,6 +144,37 @@ export interface LoanEligibilityRule {
   auditNote: string;
 }
 
+export interface CreateRuleInput {
+  code: string;
+  name: string;
+  description: string;
+  category: RuleCategory;
+  metricKey: RuleMetricKey;
+  operator: 'lte' | 'gte';
+  metricLabel: string;
+  unit: string;
+  value: number;
+  minValue: number;
+  maxValue: number;
+  step: number;
+  severity: RuleSeverity;
+  active: boolean;
+  auditNote: string;
+}
+
+export interface EffectivePolicy {
+  minAge: number;
+  maxAge: number;
+  maxValidationAge: number;
+  maxDebtRatio: number;
+  maxMissedPayments: number;
+  maxLoanToIncome: number;
+  minLoanAmount: number;
+  maxLoanAmount: number;
+  minDuration: number;
+  maxDuration: number;
+}
+
 const STORAGE_KEY = 'loanflow.domain.rules.v1';
 
 const DEFAULT_RULES: LoanEligibilityRule[] = [
@@ -52,6 +185,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     description:
       'Total monthly debt obligations (existing debt + new loan payment) divided by gross monthly income.',
     category: 'affordability',
+    metricKey: 'debtRatio',
     operator: 'lte',
     metricLabel: 'Ceiling',
     unit: '%',
@@ -73,6 +207,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     description:
       'Maximum number of recent missed repayments permitted before automatic eligibility failure.',
     category: 'credit-history',
+    metricKey: 'missedPayments',
     operator: 'lte',
     metricLabel: 'Max missed',
     unit: 'payments',
@@ -94,6 +229,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     description:
       'Requested loan principal divided by applicant gross monthly income.',
     category: 'affordability',
+    metricKey: 'loanToIncome',
     operator: 'lte',
     metricLabel: 'Max multiple',
     unit: '× monthly income',
@@ -114,6 +250,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Minimum applicant age',
     description: 'Legal minimum age required to enter a binding loan agreement.',
     category: 'applicant-profile',
+    metricKey: 'age',
     operator: 'gte',
     metricLabel: 'Min age',
     unit: 'years',
@@ -134,6 +271,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Maximum applicant age at application',
     description: 'Upper age threshold for standard automated eligibility.',
     category: 'applicant-profile',
+    metricKey: 'age',
     operator: 'lte',
     metricLabel: 'Max age',
     unit: 'years',
@@ -154,6 +292,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Minimum loan amount',
     description: 'Smallest principal amount eligible for underwriting under standard retail terms.',
     category: 'loan-terms',
+    metricKey: 'loanAmount',
     operator: 'gte',
     metricLabel: 'Min amount',
     unit: 'EUR',
@@ -174,6 +313,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Maximum loan amount',
     description: 'Upper retail principal ceiling before corporate credit committee escalation.',
     category: 'loan-terms',
+    metricKey: 'loanAmount',
     operator: 'lte',
     metricLabel: 'Max amount',
     unit: 'EUR',
@@ -194,6 +334,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Minimum repayment term',
     description: 'Shortest allowed repayment schedule in months.',
     category: 'loan-terms',
+    metricKey: 'loanDuration',
     operator: 'gte',
     metricLabel: 'Min term',
     unit: 'months',
@@ -214,6 +355,7 @@ const DEFAULT_RULES: LoanEligibilityRule[] = [
     name: 'Maximum repayment term',
     description: 'Longest allowed repayment schedule in months for retail loans.',
     category: 'loan-terms',
+    metricKey: 'loanDuration',
     operator: 'lte',
     metricLabel: 'Max term',
     unit: 'months',
@@ -249,11 +391,31 @@ function readStoredRules(): LoanEligibilityRule[] | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LoanEligibilityRule[];
     if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    const byId = new Map(parsed.map((item) => [item.id, item]));
-    return DEFAULT_RULES.map((base) => {
+    const byId = new Map(
+      parsed
+        .filter((item): item is LoanEligibilityRule => Boolean(item && typeof item.id === 'string'))
+        .map((item) => [item.id, item]),
+    );
+    const mergedDefaults = DEFAULT_RULES.map((base) => {
       const saved = byId.get(base.id);
-      return saved ? { ...base, ...saved } : { ...base };
+      if (!saved) return { ...base };
+      return {
+        ...base,
+        ...saved,
+        metricKey: isRuleMetricKey(saved.metricKey) ? saved.metricKey : base.metricKey,
+      };
     });
+    const custom = parsed
+      .filter(
+        (item): item is LoanEligibilityRule =>
+          Boolean(item && typeof item.id === 'string') &&
+          !DEFAULT_RULES.some((base) => base.id === item.id),
+      )
+      .map((item) => ({
+        ...item,
+        metricKey: isRuleMetricKey(item.metricKey) ? item.metricKey : ('debtRatio' as RuleMetricKey),
+      }));
+    return [...mergedDefaults, ...custom];
   } catch {
     return null;
   }
@@ -267,11 +429,117 @@ function writeStoredRules(rules: LoanEligibilityRule[]): void {
   }
 }
 
+/** Reads the effective rules synchronously so assessment and UI stay in sync. */
+export function getRulesSync(): LoanEligibilityRule[] {
+  return readStoredRules() ?? DEFAULT_RULES.map((rule) => ({ ...rule }));
+}
+
+function activeRuleValue(
+  rules: LoanEligibilityRule[],
+  metricKey: RuleMetricKey,
+  operator: 'lte' | 'gte',
+  fallback: number,
+): number {
+  const matching = rules.filter(
+    (rule) => rule.active && rule.metricKey === metricKey && rule.operator === operator,
+  );
+  if (matching.length === 0) return fallback;
+  const values = matching.map((rule) => rule.value);
+  // Apply the strictest active threshold when several rules share a metric.
+  return operator === 'lte' ? Math.min(...values) : Math.max(...values);
+}
+
+/**
+ * Resolves the active rule thresholds into the policy shape used by form
+ * validation and presentation. Disabled rules fall back to their baseline.
+ */
+export function getEffectivePolicySync(): EffectivePolicy {
+  const rules = getRulesSync();
+  const maxDebtPercent = activeRuleValue(
+    rules,
+    'debtRatio',
+    'lte',
+    Math.round(POLICY.maxDebtRatio * 100),
+  );
+  return {
+    minAge: activeRuleValue(rules, 'age', 'gte', POLICY.minAge),
+    maxAge: activeRuleValue(rules, 'age', 'lte', POLICY.maxAge),
+    maxValidationAge: POLICY.maxValidationAge,
+    maxDebtRatio: maxDebtPercent / 100,
+    maxMissedPayments: activeRuleValue(rules, 'missedPayments', 'lte', POLICY.maxMissedPayments),
+    maxLoanToIncome: activeRuleValue(rules, 'loanToIncome', 'lte', POLICY.maxLoanToIncome),
+    minLoanAmount: activeRuleValue(rules, 'loanAmount', 'gte', POLICY.minLoanAmount),
+    maxLoanAmount: activeRuleValue(rules, 'loanAmount', 'lte', POLICY.maxLoanAmount),
+    minDuration: activeRuleValue(rules, 'loanDuration', 'gte', POLICY.minDuration),
+    maxDuration: activeRuleValue(rules, 'loanDuration', 'lte', POLICY.maxDuration),
+  };
+}
+
 export const rulesApi = {
   async listRules(session: ExpertSession): Promise<LoanEligibilityRule[]> {
     assertAuthorized(session);
     await delay(220);
-    return readStoredRules() ?? DEFAULT_RULES.map((rule) => ({ ...rule }));
+    return getRulesSync();
+  },
+
+  async createRule(
+    session: ExpertSession,
+    input: CreateRuleInput,
+  ): Promise<LoanEligibilityRule[]> {
+    assertAuthorized(session);
+    await delay(260);
+    const current = getRulesSync();
+    const code = input.code.trim().toUpperCase();
+    const name = input.name.trim();
+    if (!code) throw new ApiError('Rule code is required.', 422);
+    if (!name) throw new ApiError('Rule name is required.', 422);
+    if (current.some((rule) => rule.code.toLowerCase() === code.toLowerCase())) {
+      throw new ApiError(`A rule with code ${code} already exists.`, 422);
+    }
+    if (!isRuleMetricKey(input.metricKey)) {
+      throw new ApiError('Choose a valid metric for this rule.', 422);
+    }
+    if (input.operator !== 'lte' && input.operator !== 'gte') {
+      throw new ApiError('Choose a valid comparison operator.', 422);
+    }
+    const value = Number(input.value);
+    const minValue = Number(input.minValue);
+    const maxValue = Number(input.maxValue);
+    const step = Number(input.step);
+    if (!Number.isFinite(value) || !Number.isFinite(minValue) || !Number.isFinite(maxValue)) {
+      throw new ApiError('Enter valid numeric values for this rule.', 422);
+    }
+    if (minValue > maxValue) {
+      throw new ApiError('Minimum allowed value cannot exceed the maximum allowed value.', 422);
+    }
+    if (value < minValue || value > maxValue) {
+      throw new ApiError(`Rule value must be between ${minValue} and ${maxValue}.`, 422);
+    }
+    const rule: LoanEligibilityRule = {
+      id: `rule-custom-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`,
+      code,
+      name,
+      description: input.description.trim() || 'Custom eligibility rule.',
+      category: input.category,
+      metricKey: input.metricKey,
+      operator: input.operator,
+      metricLabel:
+        input.metricLabel.trim() || RULE_METRIC_DEFAULTS[input.metricKey].metricLabel,
+      unit: input.unit.trim() || RULE_METRIC_DEFAULTS[input.metricKey].unit,
+      value,
+      defaultValue: value,
+      minValue,
+      maxValue,
+      step: Number.isFinite(step) && step > 0 ? step : 1,
+      severity: input.severity,
+      active: input.active,
+      updatedBy: session.name,
+      updatedAt: new Date().toISOString(),
+      auditNote: input.auditNote.trim() || 'Custom rule created by Domain Expert.',
+    };
+    const updated = [...current, rule];
+    writeStoredRules(updated);
+    return updated;
   },
 
   async updateRule(
@@ -286,7 +554,7 @@ export const rulesApi = {
   ): Promise<LoanEligibilityRule[]> {
     assertAuthorized(session);
     await delay(260);
-    const current = readStoredRules() ?? DEFAULT_RULES.map((rule) => ({ ...rule }));
+    const current = getRulesSync();
     const target = current.find((rule) => rule.id === ruleId);
     if (!target) {
       throw new ApiError('Eligibility rule not found.', 404);

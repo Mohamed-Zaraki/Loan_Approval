@@ -39,7 +39,7 @@ const WORKSPACES: WorkspaceLink[] = [
   },
   {
     code: 'DOMAIN-EXPERT',
-    hint: 'Manage eligibility rules and lending policy',
+    hint: 'Review applications against policy and manage eligibility rules',
     tone: 'indigo',
     icon: Briefcase,
     view: 'expert',
@@ -55,7 +55,7 @@ const WORKSPACES: WorkspaceLink[] = [
   },
   {
     code: 'DOMAIN-AI-EXPERT',
-    hint: 'Review predictions and validate before integration',
+    hint: 'Review predictions, compare with policy rules and validate',
     tone: 'blue',
     icon: Layers,
     view: 'expert',
